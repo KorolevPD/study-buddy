@@ -1,0 +1,102 @@
+# Архитектура проекта
+
+## 1. Общий обзор
+
+Проект представляет собой **монолитное приложение** на Next.js (App Router), развернутое на Vercel. Мы используем монорепозиторий для разделения UI-компонентов и бизнес-логики. Микросервисы, очереди и отдельный бэкенд **не используются** (см. `AGENTS.md`).
+
+## 2. Структура репозитория (монорепозиторий)
+
+```text
+.
+├── apps/
+│   └── web/                  # Основное Next.js приложение (App Router)
+│       ├── app/              # Роуты, страницы, layouts
+│       │   ├── (auth)/       # Группировка роутов авторизации
+│       │   ├── (dashboard)/  # Защищенные роуты (календарь, ИИ, маркетплейс)
+│       │   ├── admin/        # Админ-панель
+│       │   └── api/          # Route Handlers (только если Server Actions недостаточно)
+│       ├── components/       # Специфичные для приложения компоненты
+│       ├── lib/              # Утилиты, хелперы, клиенты (prisma, ai, auth)
+│       └── actions/          # Server Actions (мутации данных)
+├── packages/
+│   ├── ui/                   # Общие компоненты shadcn/ui (Base UI)
+│   ├── db/                   # Схема Prisma и клиент для БД
+│   └── config/               # Общие конфиги (eslint, tsconfig, tailwind)
+├── package.json              # Корневой package.json (Turborepo)
+└── turbo.json                # Конфигурация Turborepo
+```
+
+## 3. Схема базы данных (Prisma)
+
+Основные сущности и связи. Полная схема находится в `packages/db/prisma/schema.prisma`.
+
+### Иерархия и пользователи
+- **University** (1) → (N) **Institute**
+- **Institute** (1) → (N) **Faculty**
+- **Faculty** (1) → (N) **Group**
+- **Group** (1) → (N) **User** (студенты и староста)
+- **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId`, `pointsBalance`.
+
+### Задания и дедлайны
+- **Task**: `id`, `title`, `description`, `deadline`, `type` (CONTROL, HOMEWORK), `isMandatory`, `points` (int, default 0), `authorId` (User), `groupId`, `status` (PENDING, CONFIRMED).
+- **PersonalTask**: `id`, `title`, `description`, `deadline`, `userId` (только для владельца).
+- **TaskFile**: `id`, `taskId`, `fileUrl` (Supabase Storage).
+
+### Поинты и геймификация
+- **PointTransaction**: `id`, `userId`, `taskId`, `amount`, `createdAt`, `availableAt` (дата, когда можно тратить — следующий день).
+- **Achievement**: `id`, `userId`, `type`, `unlockedAt`.
+- **MarketplaceItem**: `id`, `title`, `description`, `cost`, `isActive` (фиктивные награды от админа).
+- **Redemption**: `id`, `userId`, `itemId`, `createdAt` (история обменов, для MVP можно без остатков).
+
+### ИИ-помощник
+- **AIChat**: `id`, `userId`, `taskId` (nullable, если личная задача), `createdAt`.
+- **AIMessage**: `id`, `chatId`, `role` (USER, ASSISTANT), `content`, `tokensUsed`, `isSolutionRequest` (boolean).
+- **AILog**: `id`, `userId`, `taskId`, `prompt`, `response`, `tokensUsed`, `createdAt` (для админа и преподавателя).
+
+## 4. Ключевые технические решения
+
+### 4.1. Аутентификация и авторизация
+- **Auth:** Supabase Auth (email без верификации на старте).
+- **Сессия:** Хранится в cookie, проверяется в `middleware.ts`.
+- **Роли:** Проверяются в `middleware.ts` для защиты роутов (`/admin`, `/teacher`) и внутри Server Actions (например, создание задания с баллами доступно только `TEACHER`).
+
+### 4.2. Работа с данными
+- **Чтение:** Server Components (прямые запросы через Prisma Client из `packages/db`).
+- **Мутации:** Server Actions в `apps/web/actions/`. Валидация через Zod.
+- **Кэширование:** Используем встроенный кэш Next.js (`revalidatePath`, `revalidateTag`). Redis не используем.
+
+### 4.3. ИИ-помощник
+- **Провайдер:** OpenAI API через Vercel AI SDK.
+- **Контекст:** В промпт передается описание задания (title, description, type, deadline) и история чата.
+- **Логирование:** Каждый запрос пишется в `AILog`.
+- **Лимиты:** Перед вызовом API считаем сумму `tokensUsed` за текущий день для пользователя. Если лимит превышен — возвращаем ошибку.
+- **Готовое решение:** Если пользователь явно просит решение, флаг `isSolutionRequest` ставится в `true`, и запрос логируется отдельно для доступа преподавателя.
+
+### 4.4. Геймификация и маркетплейс
+- **Начисление поинтов:** Только после подтверждения преподавателем (`Task.status = CONFIRMED`). Создается `PointTransaction` с `availableAt = createdAt + 1 day`.
+- **Баланс:** Вычисляется как сумма `PointTransaction.amount`, где `availableAt <= now()`.
+- **Обмен:** Создается `Redemption`, баланс уменьшается. Остатки не учитываются (MVP).
+
+### 4.5. Файлы
+- **Хранилище:** Supabase Storage (bucket `task-files`).
+- **Загрузка:** Через Server Action с использованием `FormData`.
+
+## 5. Переменные окружения (.env)
+
+```env
+# Database
+DATABASE_URL="postgresql://..."
+
+# Supabase (если используется)
+NEXT_PUBLIC_SUPABASE_URL="..."
+NEXT_PUBLIC_SUPABASE_ANON_KEY="..."
+SUPABASE_SERVICE_ROLE_KEY="..."
+
+# AI
+OPENAI_API_KEY="..."
+```
+
+## 6. CI/CD
+
+- **GitHub Actions:** Линтер (`eslint`), проверка типов (`tsc --noEmit`), тесты (если есть).
+- **Деплой:** Vercel. При пуше в `dev` — Preview Deployment. При мерже в `main` — Production Deployment.
