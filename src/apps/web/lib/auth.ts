@@ -1,0 +1,109 @@
+import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
+import type { Role } from '@workspace/db'
+import { prisma } from '@/lib/prisma'
+import {
+    SESSION_COOKIE,
+    SESSION_MAX_AGE_SECONDS,
+    signSession,
+    verifySessionToken,
+    type SessionPayload,
+} from '@/lib/session'
+
+/** Пользователь, безопасный для передачи в UI: без `passwordHash`. */
+export interface SessionUser {
+    id: string
+    email: string
+    name: string
+    role: Role
+    groupId: string | null
+    pointsBalance: number
+}
+
+export const ROLE_LABELS: Record<Role, string> = {
+    ADMIN: 'Администратор',
+    TEACHER: 'Преподаватель',
+    HEADMAN: 'Староста',
+    STUDENT: 'Студент',
+}
+
+const USER_SELECT = {
+    id: true,
+    email: true,
+    name: true,
+    role: true,
+    groupId: true,
+    pointsBalance: true,
+} as const
+
+/** Читает и проверяет подпись сессионной cookie. */
+export async function getSession(): Promise<SessionPayload | null> {
+    const cookieStore = await cookies()
+    const token = cookieStore.get(SESSION_COOKIE)?.value
+    return verifySessionToken(token)
+}
+
+/**
+ * Возвращает текущего пользователя из БД или `null`.
+ * Cookie проверяется криптографически, данные пользователя всегда берутся из БД.
+ */
+export async function getCurrentUser(): Promise<SessionUser | null> {
+    const session = await getSession()
+    if (!session) return null
+
+    return prisma.user.findUnique({
+        where: { id: session.userId },
+        select: USER_SELECT,
+    })
+}
+
+/** Создаёт (перезаписывает) сессионную cookie для пользователя. */
+export async function createSession(user: { id: string; role: Role }): Promise<void> {
+    const payload: SessionPayload = {
+        userId: user.id,
+        role: user.role,
+        exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS,
+    }
+
+    const cookieStore = await cookies()
+    cookieStore.set(SESSION_COOKIE, signSession(payload), {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: SESSION_MAX_AGE_SECONDS,
+    })
+}
+
+/** Удаляет сессионную cookie. */
+export async function destroySession(): Promise<void> {
+    const cookieStore = await cookies()
+    cookieStore.delete(SESSION_COOKIE)
+}
+
+/**
+ * Требует авторизации. Иначе — редирект на `/login` с возвратом на исходную страницу.
+ * Используется в Server Components.
+ */
+export async function requireUser(nextPath = '/dashboard'): Promise<SessionUser> {
+    const user = await getCurrentUser()
+    if (!user) {
+        redirect(`/login?next=${encodeURIComponent(nextPath)}`)
+    }
+    return user
+}
+
+/**
+ * Требует авторизации и одной из указанных ролей.
+ * Неавторизованного отправляет на `/login`, пользователя без прав — на `/403`.
+ */
+export async function requireRole(
+    allowedRoles: readonly Role[],
+    path: string
+): Promise<SessionUser> {
+    const user = await requireUser(path)
+    if (!allowedRoles.includes(user.role)) {
+        redirect('/403')
+    }
+    return user
+}

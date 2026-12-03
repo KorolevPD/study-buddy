@@ -1,4 +1,6 @@
-import { Button } from "@workspace/ui/components/button"
+import Link from "next/link"
+import { buttonVariants } from "@workspace/ui/components/button"
+import { cn } from "@workspace/ui/lib/utils"
 
 export default function Page() {
   return (
@@ -8,12 +10,21 @@ export default function Page() {
           Study-Buddy
         </h1>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:justify-center">
-          <Button variant="outline" size="lg" className="sm:min-w-40">
+          <Link
+            href="/login"
+            className={cn(
+              buttonVariants({ variant: "outline", size: "lg" }),
+              "sm:min-w-40"
+            )}
+          >
             Войти
-          </Button>
-          <Button size="lg" className="sm:min-w-40">
+          </Link>
+          <Link
+            href="/register"
+            className={cn(buttonVariants({ size: "lg", className: "sm:min-w-40" }))}
+          >
             Зарегистрироваться
-          </Button>
+          </Link>
         </div>
       </div>
     </main>
