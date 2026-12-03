@@ -14,20 +14,33 @@ describe('Начальная страница /', () => {
     ).toBeInTheDocument()
   })
 
-  it('должен отображать ровно две кнопки — «Войти» и «Зарегистрироваться»', () => {
+  it('должен отображать ссылки «Войти» и «Зарегистрироваться»', () => {
     // Дано: открыта страница /
     render(<Page />)
 
     // Когда: страница отображается
-    // Тогда: видны ровно две кнопки с нужными подписями
-    const buttons = screen.getAllByRole('button')
-    expect(buttons).toHaveLength(2)
+    // Тогда: видны ровно две ссылки с нужными подписями
+    const links = screen.getAllByRole('link')
+    expect(links).toHaveLength(2)
+    expect(screen.getByRole('link', { name: 'Войти' })).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Войти' })
+      screen.getByRole('link', { name: 'Зарегистрироваться' })
     ).toBeInTheDocument()
+  })
+
+  it('должен вести «Войти» на /login, а «Зарегистрироваться» — на /register', () => {
+    // Дано: открыта страница /
+    render(<Page />)
+
+    // Когда: пользователь смотрит на кнопки-ссылки
+    // Тогда: каждая ведёт на свою страницу авторизации
+    expect(screen.getByRole('link', { name: 'Войти' })).toHaveAttribute(
+      'href',
+      '/login'
+    )
     expect(
-      screen.getByRole('button', { name: 'Зарегистрироваться' })
-    ).toBeInTheDocument()
+      screen.getByRole('link', { name: 'Зарегистрироваться' })
+    ).toHaveAttribute('href', '/register')
   })
 
   it('не должен содержать прежнюю заглушку «Project ready!»', () => {
@@ -40,18 +53,5 @@ describe('Начальная страница /', () => {
     expect(
       screen.queryByText(/You may now add components/i)
     ).not.toBeInTheDocument()
-  })
-
-  it('кнопки должны быть заглушками без ссылок для навигации', () => {
-    // Дано: страница /
-    render(<Page />)
-
-    // Когда: пользователь взаимодействует с кнопками
-    // Тогда: это кнопки без href — переход выполняться не будет
-    const buttons = screen.getAllByRole('button')
-    for (const button of buttons) {
-      expect(button).not.toHaveAttribute('href')
-    }
-    expect(screen.queryAllByRole('link')).toHaveLength(0)
   })
 })

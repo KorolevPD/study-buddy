@@ -1,3 +1,6 @@
 export * from './constants'
+export * from './auth/roles'
+export * from './schemas/auth'
 export * from './schemas/task'
+export * from './schemas/validation'
 export * from './utils/date'
