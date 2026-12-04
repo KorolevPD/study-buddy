@@ -293,4 +293,39 @@ describe('Перетаскивание и растягивание задач', 
         expect(onResizeTask).toHaveBeenCalledWith(SINGLE_TASK, 'end', '2026-12-05')
         rectSpy.mockRestore()
     })
+
+    it('должен переносить задачу на другую неделю', () => {
+        // Дано: задача в первой неделе сетки, строки по 100px
+        const onMoveTask = vi.fn()
+        const rectSpy = vi
+            .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+            .mockImplementation(function (this: HTMLElement) {
+                const base = {
+                    width: 700,
+                    height: 100,
+                    left: 0,
+                    right: 700,
+                    x: 0,
+                } as DOMRect
+                if (this.hasAttribute('data-week-row')) {
+                    const rows = Array.from(document.querySelectorAll('[data-week-row]'))
+                    const index = rows.indexOf(this)
+                    const top = index * 100
+                    return { ...base, top, bottom: top + 100, y: top }
+                }
+                return { ...base, top: 0, bottom: 20, y: 0, height: 20 }
+            })
+        renderGrid([SINGLE_TASK], { onMoveTask })
+
+        const chip = screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' })
+
+        // Когда: пользователь перетаскивает задачу с первой строки на вторую
+        // (та же колонка) — это сдвиг ровно на неделю, 7 дней
+        fireEvent.pointerDown(chip, { button: 0, clientX: 100, clientY: 50 })
+        fireEvent.pointerUp(chip, { clientX: 100, clientY: 150 })
+
+        // Тогда: задача переносится на 7 дней вперёд
+        expect(onMoveTask).toHaveBeenCalledWith(SINGLE_TASK, 7)
+        rectSpy.mockRestore()
+    })
 })
