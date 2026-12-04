@@ -344,4 +344,49 @@ describe('Перетаскивание и растягивание задач', 
         expect(onMoveTask).toHaveBeenCalledWith(SINGLE_TASK, 7)
         rectSpy.mockRestore()
     })
+
+    it('должен визуально смещать карточку за курсором во время перетаскивания', () => {
+        // Дано: задача на календаре, ширина колонки 100px
+        const rectSpy = vi
+            .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+            .mockReturnValue({ width: 700, left: 0 } as DOMRect)
+        renderGrid([SINGLE_TASK], { onMoveTask: vi.fn() })
+
+        const chip = screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' })
+
+        // Когда: пользователь тянет карточку
+        fireEvent.pointerDown(chip, { button: 0, clientX: 100, clientY: 100 })
+        fireEvent.pointerMove(chip, { clientX: 150, clientY: 130 })
+
+        // Тогда: карточка сдвинута трансформацией вслед за курсором
+        const chipEl = document.querySelector('[data-task-id="t1"]') as HTMLElement
+        expect(chipEl.style.transform).toContain('translate(50px, 30px)')
+
+        fireEvent.pointerUp(chip, { clientX: 150, clientY: 130 })
+        rectSpy.mockRestore()
+    })
+
+    it('должен менять диапазон по дням во время растягивания края', () => {
+        // Дано: однодневная задача на 4 декабря, ширина колонки 100px
+        const rectSpy = vi
+            .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+            .mockReturnValue({ width: 700, left: 0 } as DOMRect)
+        renderGrid([SINGLE_TASK], { onResizeTask: vi.fn() })
+
+        const handle = screen.getByRole('button', {
+            name: 'Изменить дату окончания задачи «Одна задача»',
+        })
+
+        // Когда: пользователь тянет правый край на субботу, не отпуская
+        fireEvent.pointerDown(handle, { button: 0, clientX: 450 })
+        fireEvent.pointerMove(handle, { clientX: 550 })
+
+        // Тогда: предварительный диапазон уже растянут на 2 дня
+        const chipEl = document.querySelector('[data-task-id="t1"]') as HTMLElement
+        expect(chipEl.style.width).toContain('28.57')
+
+        // Когда: отпускает — диапазон фиксируется
+        fireEvent.pointerUp(handle, { clientX: 550 })
+        rectSpy.mockRestore()
+    })
 })
