@@ -52,7 +52,6 @@ type DragMode = 'move' | 'start' | 'end'
 interface DragState {
     mode: DragMode
     startX: number
-    startY: number
     rowEl: HTMLElement
     /** День под курсором в момент начала перетаскивания. */
     originDay: string
@@ -145,7 +144,6 @@ function TaskSegment({
     const dragRef = useRef<DragState | null>(null)
     const suppressClickRef = useRef(false)
     const [isDragging, setIsDragging] = useState(false)
-    const [offset, setOffset] = useState({ x: 0, y: 0 })
     const { task } = segment
 
     function beginDrag(mode: DragMode) {
@@ -158,27 +156,18 @@ function TaskSegment({
             dragRef.current = {
                 mode,
                 startX: event.clientX,
-                startY: event.clientY,
                 rowEl,
                 originDay,
             }
             suppressClickRef.current = false
-            setOffset({ x: 0, y: 0 })
             setIsDragging(true)
             event.currentTarget.setPointerCapture?.(event.pointerId)
         }
     }
 
-    function handlePointerMove(event: React.PointerEvent<HTMLElement>) {
-        const drag = dragRef.current
-        if (!drag) return
-        setOffset({ x: event.clientX - drag.startX, y: event.clientY - drag.startY })
-    }
-
     function resetDrag() {
         dragRef.current = null
         setIsDragging(false)
-        setOffset({ x: 0, y: 0 })
     }
 
     function finishDrag(event: React.PointerEvent<HTMLElement>) {
@@ -226,13 +215,12 @@ function TaskSegment({
                 PRIORITY_TONE[color],
                 segment.continuesBefore ? 'rounded-l-none border-l-0' : 'rounded-l-md',
                 segment.continuesAfter ? 'rounded-r-none border-r-0' : 'rounded-r-md',
-                isDragging ? 'z-30 shadow-lg' : 'transition-transform duration-150'
+                isDragging && 'opacity-80 ring-2 ring-ring'
             )}
             style={{
                 left: `calc(${(segment.startCol / 7) * 100}% + 2px)`,
                 width: `calc(${(span / 7) * 100}% - 4px)`,
                 top: WEEK_HEADER_HEIGHT + segment.lane * LANE_HEIGHT,
-                transform: `translate(${offset.x}px, ${offset.y}px)`,
             }}
         >
             <button
@@ -240,7 +228,6 @@ function TaskSegment({
                 aria-label={`Открыть задачу «${task.title}»`}
                 onClick={handleOpen}
                 onPointerDown={beginDrag('move')}
-                onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
                 className="absolute inset-0 cursor-grab rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
@@ -252,7 +239,6 @@ function TaskSegment({
                 role="button"
                 aria-label={`Изменить дату начала задачи «${task.title}»`}
                 onPointerDown={beginDrag('start')}
-                onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
                 className="absolute left-0 top-0 z-20 h-full w-1.5 cursor-ew-resize rounded-l-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
@@ -261,7 +247,6 @@ function TaskSegment({
                 role="button"
                 aria-label={`Изменить дату окончания задачи «${task.title}»`}
                 onPointerDown={beginDrag('end')}
-                onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
                 className="absolute right-0 top-0 z-20 h-full w-1.5 cursor-ew-resize rounded-r-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
