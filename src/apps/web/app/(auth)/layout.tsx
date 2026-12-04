@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Card, CardContent } from '@workspace/ui/components/card'
 
 export default function AuthLayout({
     children,
@@ -11,9 +12,9 @@ export default function AuthLayout({
             >
                 Study-Buddy
             </Link>
-            <div className="w-full max-w-md rounded-2xl border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
-                {children}
-            </div>
+            <Card className="w-full max-w-md">
+                <CardContent>{children}</CardContent>
+            </Card>
         </main>
     )
 }

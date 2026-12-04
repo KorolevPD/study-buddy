@@ -3,9 +3,15 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { changePasswordSchema, type ChangePasswordInput } from '@workspace/lib'
+import { Alert, AlertDescription } from '@workspace/ui/components/alert'
 import { Button } from '@workspace/ui/components/button'
+import {
+    Field,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+} from '@workspace/ui/components/field'
 import { Input } from '@workspace/ui/components/input'
-import { Label } from '@workspace/ui/components/label'
 import { changePasswordAction } from '@/actions/profile'
 import { applyServerErrors, getFieldErrorMessage } from '@/lib/form'
 import { createZodResolver } from '@/lib/zod-resolver'
@@ -48,47 +54,46 @@ export function ChangePasswordForm() {
             </div>
 
             {formError ? (
-                <p className="text-sm text-destructive" role="alert">
-                    {formError}
-                </p>
+                <Alert
+                    variant="destructive"
+                    className="border-destructive/30 bg-destructive/10"
+                >
+                    <AlertDescription>{formError}</AlertDescription>
+                </Alert>
             ) : null}
             {message ? (
-                <p className="text-sm text-foreground" role="status">
-                    {message}
-                </p>
+                <Alert role="status">
+                    <AlertDescription>{message}</AlertDescription>
+                </Alert>
             ) : null}
 
-            <div className="flex flex-col gap-1.5">
-                <Label htmlFor="current-password">Текущий пароль</Label>
-                <Input
-                    id="current-password"
-                    type="password"
-                    autoComplete="current-password"
-                    aria-invalid={Boolean(errors.currentPassword)}
-                    {...register('currentPassword')}
-                />
-                {getFieldErrorMessage(errors, 'currentPassword') ? (
-                    <p className="text-sm text-destructive" role="alert">
+            <FieldGroup className="gap-4">
+                <Field data-invalid={Boolean(errors.currentPassword)}>
+                    <FieldLabel htmlFor="current-password">Текущий пароль</FieldLabel>
+                    <Input
+                        id="current-password"
+                        type="password"
+                        autoComplete="current-password"
+                        aria-invalid={Boolean(errors.currentPassword)}
+                        {...register('currentPassword')}
+                    />
+                    <FieldError>
                         {getFieldErrorMessage(errors, 'currentPassword')}
-                    </p>
-                ) : null}
-            </div>
+                    </FieldError>
+                </Field>
 
-            <div className="flex flex-col gap-1.5">
-                <Label htmlFor="new-password">Новый пароль</Label>
-                <Input
-                    id="new-password"
-                    type="password"
-                    autoComplete="new-password"
-                    aria-invalid={Boolean(errors.newPassword)}
-                    {...register('newPassword')}
-                />
-                {getFieldErrorMessage(errors, 'newPassword') ? (
-                    <p className="text-sm text-destructive" role="alert">
-                        {getFieldErrorMessage(errors, 'newPassword')}
-                    </p>
-                ) : null}
-            </div>
+                <Field data-invalid={Boolean(errors.newPassword)}>
+                    <FieldLabel htmlFor="new-password">Новый пароль</FieldLabel>
+                    <Input
+                        id="new-password"
+                        type="password"
+                        autoComplete="new-password"
+                        aria-invalid={Boolean(errors.newPassword)}
+                        {...register('newPassword')}
+                    />
+                    <FieldError>{getFieldErrorMessage(errors, 'newPassword')}</FieldError>
+                </Field>
+            </FieldGroup>
 
             <div>
                 <Button type="submit" disabled={isSubmitting}>

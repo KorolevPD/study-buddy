@@ -7,6 +7,7 @@ import {
     getMonthOfIsoDate,
     type CalendarTask,
 } from '@workspace/lib'
+import { Alert, AlertAction, AlertDescription } from '@workspace/ui/components/alert'
 import { Button } from '@workspace/ui/components/button'
 import { getTasksAction, updateTaskPeriodAction } from '@/actions/task'
 import { CalendarGrid, type TaskResizeEdge } from './calendar-grid'
@@ -179,22 +180,21 @@ export function CalendarView({
             </div>
 
             {status === 'error' ? (
-                <div
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4"
-                    role="alert"
-                >
-                    <p className="text-sm text-destructive">
+                <Alert variant="destructive" className="border-destructive/30 bg-destructive/10">
+                    <AlertDescription className="text-destructive">
                         {errorMessage ?? 'Не удалось загрузить задачи'}
-                    </p>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void loadMonth(view.year, view.month)}
-                    >
-                        Повторить
-                    </Button>
-                </div>
+                    </AlertDescription>
+                    <AlertAction>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void loadMonth(view.year, view.month)}
+                        >
+                            Повторить
+                        </Button>
+                    </AlertAction>
+                </Alert>
             ) : null}
 
             <div className={status === 'loading' ? 'opacity-60 transition-opacity' : undefined}>

@@ -4,9 +4,15 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { updateNameSchema, type UpdateNameInput } from '@workspace/lib'
+import { Alert, AlertDescription } from '@workspace/ui/components/alert'
 import { Button } from '@workspace/ui/components/button'
+import {
+    Field,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+} from '@workspace/ui/components/field'
 import { Input } from '@workspace/ui/components/input'
-import { Label } from '@workspace/ui/components/label'
 import { updateNameAction } from '@/actions/profile'
 import { applyServerErrors, getFieldErrorMessage } from '@/lib/form'
 import { createZodResolver } from '@/lib/zod-resolver'
@@ -56,30 +62,31 @@ export function ProfileNameForm({ defaultName }: ProfileNameFormProps) {
             </div>
 
             {formError ? (
-                <p className="text-sm text-destructive" role="alert">
-                    {formError}
-                </p>
+                <Alert
+                    variant="destructive"
+                    className="border-destructive/30 bg-destructive/10"
+                >
+                    <AlertDescription>{formError}</AlertDescription>
+                </Alert>
             ) : null}
             {message ? (
-                <p className="text-sm text-foreground" role="status">
-                    {message}
-                </p>
+                <Alert role="status">
+                    <AlertDescription>{message}</AlertDescription>
+                </Alert>
             ) : null}
 
-            <div className="flex flex-col gap-1.5">
-                <Label htmlFor="profile-name">Имя</Label>
-                <Input
-                    id="profile-name"
-                    autoComplete="name"
-                    aria-invalid={Boolean(errors.name)}
-                    {...register('name')}
-                />
-                {getFieldErrorMessage(errors, 'name') ? (
-                    <p className="text-sm text-destructive" role="alert">
-                        {getFieldErrorMessage(errors, 'name')}
-                    </p>
-                ) : null}
-            </div>
+            <FieldGroup className="gap-4">
+                <Field data-invalid={Boolean(errors.name)}>
+                    <FieldLabel htmlFor="profile-name">Имя</FieldLabel>
+                    <Input
+                        id="profile-name"
+                        autoComplete="name"
+                        aria-invalid={Boolean(errors.name)}
+                        {...register('name')}
+                    />
+                    <FieldError>{getFieldErrorMessage(errors, 'name')}</FieldError>
+                </Field>
+            </FieldGroup>
 
             <div>
                 <Button type="submit" disabled={isSubmitting}>
