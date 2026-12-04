@@ -219,11 +219,11 @@ function TaskSegment({
             data-priority={priority}
             data-color={color}
             className={cn(
-                'pointer-events-auto absolute flex h-5 items-center rounded-md border px-2 text-left text-xs font-medium leading-5',
+                'pointer-events-auto absolute flex h-5 items-center rounded-md border px-2 text-left text-xs font-medium leading-5 transition-all duration-200 ease-out',
                 PRIORITY_TONE[color],
                 segment.continuesBefore ? 'rounded-l-none border-l-0' : 'rounded-l-md',
                 segment.continuesAfter ? 'rounded-r-none border-r-0' : 'rounded-r-md',
-                isDragging && 'opacity-80 ring-2 ring-ring'
+                isDragging && 'z-30 opacity-90 shadow-md ring-2 ring-ring'
             )}
             style={{
                 left: `calc(${(segment.startCol / 7) * 100}% + 2px)`,
@@ -362,7 +362,7 @@ export function CalendarGrid({
                                     )
                                     return (
                                         <TaskSegment
-                                            key={`${segment.task.id}-${segment.startCol}`}
+                                            key={`${segment.task.id}-${week[0]}`}
                                             segment={segment}
                                             week={week}
                                             priority={priority}
