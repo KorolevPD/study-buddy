@@ -7,6 +7,9 @@ const { requireUserMock } = vi.hoisted(() => ({ requireUserMock: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ requireUser: requireUserMock }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }))
 vi.mock('@/actions/auth', () => ({ logoutAction: vi.fn() }))
+vi.mock('@/components/theme-toggle', () => ({
+    ThemeToggle: () => <button type="button" aria-label="Тема оформления" />,
+}))
 vi.mock('@remixicon/react', () => ({ RiLogoutBoxRLine: () => <svg aria-hidden /> }))
 vi.mock('next/image', () => ({
     default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
@@ -55,5 +58,17 @@ describe('Хедер защищённых страниц', () => {
             'src',
             'https://cdn.supabase.co/a.png'
         )
+    })
+
+    it('должен размещать переключатель темы в шапке', async () => {
+        // Дано: авторизованный пользователь
+        requireUserMock.mockResolvedValue(BASE_USER)
+
+        // Когда: рендерится layout раздела (dashboard)
+        const ui = await DashboardLayout({ children: <div>контент</div> })
+        render(ui)
+
+        // Тогда: переключатель темы доступен в шапке
+        expect(screen.getByRole('button', { name: 'Тема оформления' })).toBeInTheDocument()
     })
 })
