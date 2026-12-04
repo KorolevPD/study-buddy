@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
     SESSION_COOKIE,
     signSession,
@@ -55,5 +55,32 @@ describe('Сессионная cookie', () => {
         expect(verifySessionToken('', SECRET)).toBeNull()
         expect(verifySessionToken('garbage', SECRET)).toBeNull()
         expect(verifySessionToken('a.b', SECRET)).toBeNull()
+    })
+})
+
+describe('Проверка сессии при отсутствии AUTH_SECRET в production', () => {
+    afterEach(() => vi.unstubAllEnvs())
+
+    it('не должен обращаться к секрету и падать, если токена нет — публичные страницы не получают 500', () => {
+        // Дано: production без AUTH_SECRET и посетитель без сессионной cookie
+        vi.stubEnv('NODE_ENV', 'production')
+        vi.stubEnv('AUTH_SECRET', '')
+
+        // Когда/Тогда: проверка пустого токена не бросает исключение и даёт null
+        expect(() => verifySessionToken(undefined)).not.toThrow()
+        expect(verifySessionToken(undefined)).toBeNull()
+        expect(verifySessionToken(null)).toBeNull()
+        expect(verifySessionToken('')).toBeNull()
+    })
+
+    it('должен считать сессию недействительной, если токен есть, но секрет не задан', () => {
+        // Дано: production без AUTH_SECRET и устаревшая cookie пользователя
+        vi.stubEnv('NODE_ENV', 'production')
+        vi.stubEnv('AUTH_SECRET', '')
+        const token = signSession(payload(), SECRET)
+
+        // Когда/Тогда: проверка не падает, сессия отклоняется — страница доступна как гостевая
+        expect(() => verifySessionToken(token)).not.toThrow()
+        expect(verifySessionToken(token)).toBeNull()
     })
 })
