@@ -38,8 +38,7 @@
 - **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId`, `pointsBalance`.
 
 ### Задания и дедлайны
-- **Task**: `id`, `title`, `description`, `deadline`, `type` (CONTROL, HOMEWORK), `isMandatory`, `points` (int, default 0), `authorId` (User), `groupId`, `status` (PENDING, CONFIRMED).
-- **PersonalTask**: `id`, `title`, `description`, `deadline`, `userId` (только для владельца).
+- **Task**: персональная задача календаря: `id`, `title`, `description` (nullable), `startDate` (date), `endDate` (date), `userId` (User), `createdAt`, `updatedAt`. Пользователь видит, редактирует и удаляет только свои задачи — проверка владельца выполняется на сервере.
 - **TaskFile**: `id`, `taskId`, `fileUrl` (Supabase Storage).
 
 ### Поинты и геймификация

@@ -75,14 +75,27 @@ describe('proxy: защита роутов', () => {
         expect(proxy(makeRequest('/admin', tokenFor('ADMIN'))).status).toBe(200)
     })
 
-    it('должен пускать любую авторизованную роль в /dashboard и /profile', () => {
+    it('должен пускать любую авторизованную роль в /dashboard, /calendar и /profile', () => {
         // Дано: сессии всех ролей
         for (const role of ['ADMIN', 'TEACHER', 'HEADMAN', 'STUDENT'] as const) {
             const token = tokenFor(role)
             // Когда/Тогда: личные разделы открыты
             expect(proxy(makeRequest('/dashboard', token)).status).toBe(200)
+            expect(proxy(makeRequest('/calendar', token)).status).toBe(200)
             expect(proxy(makeRequest('/profile', token)).status).toBe(200)
         }
+    })
+
+    it('должен перенаправлять неавторизованного с /calendar на /login', () => {
+        // Дано: нет cookie
+        // Когда: открыт /calendar
+        const response = proxy(makeRequest('/calendar'))
+
+        // Тогда: редирект на вход с возвратом на календарь
+        expect(response.status).toBe(307)
+        const url = new URL(location(response))
+        expect(url.pathname).toBe('/login')
+        expect(url.searchParams.get('next')).toBe('/calendar')
     })
 
     it('должен уводить авторизованного пользователя с /login и /register', () => {

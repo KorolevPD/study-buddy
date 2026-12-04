@@ -17,7 +17,7 @@ export default async function DashboardLayout({
                         </Link>
                         <nav aria-label="Основная навигация" className="flex gap-3 text-sm">
                             <Link
-                                href="/dashboard"
+                                href="/calendar"
                                 className="text-muted-foreground transition-colors hover:text-foreground"
                             >
                                 Календарь

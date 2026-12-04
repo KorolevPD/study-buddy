@@ -45,6 +45,7 @@ export const config = {
         '/login',
         '/register',
         '/dashboard/:path*',
+        '/calendar/:path*',
         '/profile/:path*',
         '/admin/:path*',
         '/teacher/:path*',

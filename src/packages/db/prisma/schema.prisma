@@ -29,8 +29,23 @@ model User {
   updatedAt     DateTime @updatedAt
 
   passwordResetTokens PasswordResetToken[]
+  tasks               Task[]
 
   @@index([groupId])
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  startDate   DateTime @db.Date
+  endDate     DateTime @db.Date
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, startDate, endDate])
 }
 
 model PasswordResetToken {
