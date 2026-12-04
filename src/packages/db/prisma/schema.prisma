@@ -23,6 +23,7 @@ model User {
   passwordHash  String
   name          String
   role          Role     @default(STUDENT)
+  avatarUrl     String?
   groupId       String?
   pointsBalance Int      @default(0)
   createdAt     DateTime @default(now())

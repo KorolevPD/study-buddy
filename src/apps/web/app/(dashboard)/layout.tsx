@@ -1,7 +1,7 @@
 import Link from 'next/link'
-import { requireUser, ROLE_LABELS } from '@/lib/auth'
+import { requireUser } from '@/lib/auth'
 import { LogoutButton } from '@/components/logout-button'
-import { Badge } from '@workspace/ui/components/badge'
+import { UserAvatar } from '@/components/user-avatar'
 import { buttonVariants } from '@workspace/ui/components/button'
 
 export default async function DashboardLayout({
@@ -33,9 +33,9 @@ export default async function DashboardLayout({
                         </nav>
                     </div>
                     <div className="flex items-center gap-3">
-                        <span className="text-sm text-muted-foreground">{user.name}</span>
-                        <Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
-                        <LogoutButton />
+                        <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
+                        <span className="text-sm font-medium">{user.name}</span>
+                        <LogoutButton iconOnly />
                     </div>
                 </div>
             </header>

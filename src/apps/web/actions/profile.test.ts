@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { AVATAR_MAX_SIZE_BYTES, AVATAR_SIZE_ERROR, AVATAR_TYPE_ERROR } from '@workspace/lib'
 import { hashPassword, verifyPassword } from '@/lib/password'
 import { SESSION_COOKIE, signSession } from '@/lib/session'
 
-const { prismaMock, cookieStore } = vi.hoisted(() => ({
+const { prismaMock, cookieStore, storageMock } = vi.hoisted(() => ({
     prismaMock: {
         user: {
             findUnique: vi.fn(),
@@ -14,13 +15,23 @@ const { prismaMock, cookieStore } = vi.hoisted(() => ({
         set: vi.fn(),
         delete: vi.fn(),
     },
+    storageMock: {
+        uploadUserAvatar: vi.fn(),
+        removeUserAvatar: vi.fn(),
+    },
 }))
 
 vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }))
 vi.mock('next/headers', () => ({ cookies: vi.fn(async () => cookieStore) }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('@/lib/supabase-storage', () => storageMock)
 
-import { changePasswordAction, updateNameAction } from './profile'
+import {
+    changePasswordAction,
+    deleteAvatarAction,
+    updateNameAction,
+    uploadAvatarAction,
+} from './profile'
 
 function sessionToken(): string {
     return signSession({
@@ -180,5 +191,130 @@ describe('Смена пароля', () => {
         if (result.ok) throw new Error('ожидалась ошибка')
         expect(result.fieldErrors?.newPassword).toBeTruthy()
         expect(prismaMock.user.update).not.toHaveBeenCalled()
+    })
+})
+
+function makeFile({
+    type,
+    name = 'avatar.png',
+    size = 1024,
+}: {
+    type: string
+    name?: string
+    size?: number
+}): File {
+    const file = new File([new Uint8Array(1)], name, { type })
+    Object.defineProperty(file, 'size', { value: size })
+    return file
+}
+
+describe('Аватар', () => {
+    it('не должен загружать аватар без авторизации', async () => {
+        // Дано: нет сессионной cookie
+        const formData = new FormData()
+        formData.append('avatar', makeFile({ type: 'image/png' }))
+
+        // Когда: клиент напрямую вызывает загрузку аватара
+        const result = await uploadAvatarAction(formData)
+
+        // Тогда: действие отклонено, Storage не затронут
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toBe('Требуется авторизация')
+        expect(storageMock.uploadUserAvatar).not.toHaveBeenCalled()
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+    })
+
+    it('должен отклонять файл неподдерживаемого формата без запроса в Storage', async () => {
+        // Дано: авторизованный пользователь выбрал PDF
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+        const formData = new FormData()
+        formData.append('avatar', makeFile({ type: 'application/pdf', name: 'doc.pdf' }))
+
+        // Когда: он пытается сохранить
+        const result = await uploadAvatarAction(formData)
+
+        // Тогда: показана ошибка формата, запрос в Storage не отправлен
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.fieldErrors?.avatar).toBe(AVATAR_TYPE_ERROR)
+        expect(storageMock.uploadUserAvatar).not.toHaveBeenCalled()
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+    })
+
+    it('должен отклонять файл больше 2 МБ без запроса в Storage', async () => {
+        // Дано: авторизованный пользователь выбрал PNG размером больше 2 МБ
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+        const formData = new FormData()
+        formData.append(
+            'avatar',
+            makeFile({ type: 'image/png', size: AVATAR_MAX_SIZE_BYTES + 1 })
+        )
+
+        // Когда: он пытается сохранить
+        const result = await uploadAvatarAction(formData)
+
+        // Тогда: показана ошибка размера, запрос в Storage не отправлен
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.fieldErrors?.avatar).toBe(AVATAR_SIZE_ERROR)
+        expect(storageMock.uploadUserAvatar).not.toHaveBeenCalled()
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+    })
+
+    it('должен сохранять публичный URL аватара при валидном файле', async () => {
+        // Дано: авторизованный пользователь и валидный PNG
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+        prismaMock.user.update.mockResolvedValue({})
+        const publicUrl = 'https://cdn.supabase.co/storage/v1/object/public/avatars/u1/avatar.png'
+        storageMock.uploadUserAvatar.mockResolvedValue(publicUrl)
+        const file = makeFile({ type: 'image/png' })
+        const formData = new FormData()
+        formData.append('avatar', file)
+
+        // Когда: он сохраняет файл
+        const result = await uploadAvatarAction(formData)
+
+        // Тогда: файл ушёл в Storage, а публичный URL записан в профиль
+        expect(result).toEqual({ ok: true, message: 'Аватар обновлён' })
+        expect(storageMock.uploadUserAvatar).toHaveBeenCalledWith('u1', file, 'image/png')
+        expect(prismaMock.user.update).toHaveBeenCalledWith({
+            where: { id: 'u1' },
+            data: { avatarUrl: publicUrl },
+        })
+    })
+
+    it('должен удалять аватар пользователя', async () => {
+        // Дано: авторизованный пользователь с аватаром
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+        prismaMock.user.update.mockResolvedValue({})
+        storageMock.removeUserAvatar.mockResolvedValue(undefined)
+
+        // Когда: он удаляет фото
+        const result = await deleteAvatarAction()
+
+        // Тогда: объект удалён из Storage, поле аватара очищено
+        expect(result).toEqual({ ok: true, message: 'Фото удалено' })
+        expect(storageMock.removeUserAvatar).toHaveBeenCalledWith('u1')
+        expect(prismaMock.user.update).toHaveBeenCalledWith({
+            where: { id: 'u1' },
+            data: { avatarUrl: null },
+        })
+    })
+
+    it('не должен удалять аватар без авторизации', async () => {
+        // Дано: нет сессии
+        // Когда: вызывается удаление аватара
+        const result = await deleteAvatarAction()
+
+        // Тогда: действие отклонено, Storage не затронут
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toBe('Требуется авторизация')
+        expect(storageMock.removeUserAvatar).not.toHaveBeenCalled()
     })
 })

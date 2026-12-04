@@ -79,7 +79,9 @@
 - **Обмен:** Создается `Redemption`, баланс уменьшается. Остатки не учитываются (MVP).
 
 ### 4.5. Файлы
-- **Хранилище:** Supabase Storage (bucket `task-files`).
+- **Хранилище:** Supabase Storage.
+- **Файлы заданий:** bucket `task-files`.
+- **Аватары:** публичный bucket `avatars`, публичный URL хранится в `User.avatarUrl` (Issue #10).
 - **Загрузка:** Через Server Action с использованием `FormData`.
 
 ## 5. Переменные окружения (.env)
