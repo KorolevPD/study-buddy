@@ -389,4 +389,43 @@ describe('Перетаскивание и растягивание задач', 
         fireEvent.pointerUp(handle, { clientX: 550 })
         rectSpy.mockRestore()
     })
+
+    it('должен показывать предпросмотр диапазона на соседних неделях', () => {
+        // Дано: задача на 4 декабря в первой неделе, строки по 100px
+        const rectSpy = vi
+            .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+            .mockImplementation(function (this: HTMLElement) {
+                const base = {
+                    width: 700,
+                    height: 100,
+                    left: 0,
+                    right: 700,
+                    x: 0,
+                } as DOMRect
+                if (this.hasAttribute('data-week-row')) {
+                    const rows = Array.from(document.querySelectorAll('[data-week-row]'))
+                    const index = rows.indexOf(this)
+                    const top = index * 100
+                    return { ...base, top, bottom: top + 100, y: top }
+                }
+                return { ...base, top: 0, bottom: 20, y: 0, height: 20 }
+            })
+        renderGrid([SINGLE_TASK], { onResizeTask: vi.fn() })
+
+        // Дано: сейчас задача занимает одну неделю — один отрезок
+        expect(document.querySelectorAll('[data-task-id="t1"]')).toHaveLength(1)
+
+        const handle = screen.getByRole('button', {
+            name: 'Изменить дату окончания задачи «Одна задача»',
+        })
+
+        // Когда: пользователь тянет правый край на следующую неделю (9 декабря)
+        fireEvent.pointerDown(handle, { button: 0, clientX: 450, clientY: 50 })
+        fireEvent.pointerMove(handle, { clientX: 250, clientY: 150 })
+
+        // Тогда: предпросмотр отрисован сразу в двух неделях
+        expect(document.querySelectorAll('[data-task-id="t1"]')).toHaveLength(2)
+
+        rectSpy.mockRestore()
+    })
 })

@@ -60,14 +60,14 @@ describe('Навигация по календарю', () => {
         )
     })
 
-    it('должен возвращать к текущему месяцу по кнопке «Today»', async () => {
+    it('должен возвращать к текущему месяцу по кнопке «Сегодня»', async () => {
         // Дано: пользователь ушёл на следующий месяц
         renderView()
         fireEvent.click(screen.getByRole('button', { name: 'Следующий месяц' }))
         await screen.findByRole('heading', { name: 'Январь 2027' })
 
-        // Когда: он нажимает «Today»
-        fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+        // Когда: он нажимает «Сегодня»
+        fireEvent.click(screen.getByRole('button', { name: 'Сегодня' }))
 
         // Тогда: снова открыт текущий месяц
         expect(await screen.findByRole('heading', { name: 'Декабрь 2026' })).toBeInTheDocument()

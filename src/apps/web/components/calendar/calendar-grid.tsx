@@ -13,7 +13,13 @@ import {
 } from '@workspace/lib'
 import { Button } from '@workspace/ui/components/button'
 import { cn } from '@workspace/ui/lib/utils'
-import { layoutWeek, resizeTaskEndDate, resizeTaskStartDate, type WeekSegment } from './calendar-layout'
+import {
+    layoutWeek,
+    resizeTaskEndDate,
+    resizeTaskStartDate,
+    type TaskDateRange,
+    type WeekSegment,
+} from './calendar-layout'
 
 const WEEK_HEADER_HEIGHT = 30
 const LANE_HEIGHT = 24
@@ -58,18 +64,23 @@ interface DragState {
     rowEl: HTMLElement
     /** День под курсором в момент начала перетаскивания. */
     originDay: string
+    /** Исходные даты задачи до начала растягивания. */
+    originalStartDate: string
+    originalEndDate: string
 }
 
 interface TaskSegmentProps {
     segment: WeekSegment
-    /** Даты текущей недели для вычисления нового края при растягивании. */
-    week: readonly string[]
+    /** Задача без учёта предпросмотра — источник актуальных исходных дат. */
+    baseTask: CalendarTask
     /** Приоритет и цвет задачи, вычисленные от текущей даты. */
     priority: number
     color: TaskPriorityColor
     onOpenTask: (task: CalendarTask) => void
     onMoveTask?: (task: CalendarTask, deltaDays: number) => void
     onResizeTask?: (task: CalendarTask, edge: TaskResizeEdge, date: string) => void
+    /** Предпросмотр диапазона во время растягивания (или `null` — сброс). */
+    onResizePreview: (dates: TaskDateRange | null) => void
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -137,22 +148,18 @@ function getDayUnderPointer(
 /** Один отрезок задачи внутри недели: перетаскивание, края для растягивания. */
 function TaskSegment({
     segment,
-    week,
+    baseTask,
     priority,
     color,
     onOpenTask,
     onMoveTask,
     onResizeTask,
+    onResizePreview,
 }: TaskSegmentProps) {
     const dragRef = useRef<DragState | null>(null)
     const suppressClickRef = useRef(false)
     const [isDragging, setIsDragging] = useState(false)
     const [moveOffset, setMoveOffset] = useState({ x: 0, y: 0 })
-    const [resizePreview, setResizePreview] = useState<{
-        startDate: string
-        endDate: string
-    } | null>(null)
-    const { task } = segment
 
     function beginDrag(mode: DragMode) {
         return (event: React.PointerEvent<HTMLElement>) => {
@@ -160,17 +167,18 @@ function TaskSegment({
             const rowEl = event.currentTarget.closest<HTMLElement>('[data-week-row]')
             if (!rowEl) return
             const originDay =
-                getDayUnderPointer(rowEl, event.clientX, event.clientY) ?? task.startDate
+                getDayUnderPointer(rowEl, event.clientX, event.clientY) ?? baseTask.startDate
             dragRef.current = {
                 mode,
                 startX: event.clientX,
                 startY: event.clientY,
                 rowEl,
                 originDay,
+                originalStartDate: baseTask.startDate,
+                originalEndDate: baseTask.endDate,
             }
             suppressClickRef.current = false
             setMoveOffset({ x: 0, y: 0 })
-            setResizePreview(null)
             setIsDragging(true)
             event.currentTarget.setPointerCapture?.(event.pointerId)
         }
@@ -192,10 +200,10 @@ function TaskSegment({
         // Растягивание края: диапазон скачет по дням вслед за курсором.
         const targetDay = getDayUnderPointer(drag.rowEl, event.clientX, event.clientY)
         if (!targetDay) return
-        setResizePreview(
+        onResizePreview(
             drag.mode === 'start'
-                ? resizeTaskStartDate(task.startDate, task.endDate, targetDay)
-                : resizeTaskEndDate(task.startDate, task.endDate, targetDay)
+                ? resizeTaskStartDate(drag.originalStartDate, drag.originalEndDate, targetDay)
+                : resizeTaskEndDate(drag.originalStartDate, drag.originalEndDate, targetDay)
         )
     }
 
@@ -203,7 +211,7 @@ function TaskSegment({
         dragRef.current = null
         setIsDragging(false)
         setMoveOffset({ x: 0, y: 0 })
-        setResizePreview(null)
+        onResizePreview(null)
     }
 
     function finishDrag(event: React.PointerEvent<HTMLElement>) {
@@ -223,7 +231,7 @@ function TaskSegment({
         if (drag.mode === 'move') {
             const deltaDays = daysBetween(targetDay, drag.originDay)
             if (deltaDays !== 0 && onMoveTask) {
-                onMoveTask(task, deltaDays)
+                onMoveTask(baseTask, deltaDays)
             }
             return
         }
@@ -231,10 +239,13 @@ function TaskSegment({
         if (!onResizeTask) return
         const final =
             drag.mode === 'start'
-                ? resizeTaskStartDate(task.startDate, task.endDate, targetDay)
-                : resizeTaskEndDate(task.startDate, task.endDate, targetDay)
-        if (final.startDate !== task.startDate || final.endDate !== task.endDate) {
-            onResizeTask(task, drag.mode, targetDay)
+                ? resizeTaskStartDate(drag.originalStartDate, drag.originalEndDate, targetDay)
+                : resizeTaskEndDate(drag.originalStartDate, drag.originalEndDate, targetDay)
+        if (
+            final.startDate !== drag.originalStartDate ||
+            final.endDate !== drag.originalEndDate
+        ) {
+            onResizeTask(baseTask, drag.mode, targetDay)
         }
     }
 
@@ -243,50 +254,25 @@ function TaskSegment({
             suppressClickRef.current = false
             return
         }
-        onOpenTask(task)
+        onOpenTask(baseTask)
     }
 
-    // Во время растягивания показываем предварительный диапазон по дням.
-    const weekStart = week[0] ?? ''
-    const weekEnd = week[week.length - 1] ?? ''
-    const previewStart = resizePreview?.startDate
-    const previewEnd = resizePreview?.endDate
-    const startCol = previewStart
-        ? previewStart < weekStart
-            ? 0
-            : week.indexOf(previewStart) >= 0
-              ? week.indexOf(previewStart)
-              : segment.startCol
-        : segment.startCol
-    const endCol = previewEnd
-        ? previewEnd > weekEnd
-            ? week.length - 1
-            : week.indexOf(previewEnd) >= 0
-              ? week.indexOf(previewEnd)
-              : segment.endCol
-        : segment.endCol
-    const span = Math.max(1, endCol - startCol + 1)
-    const continuesBefore = resizePreview
-        ? Boolean(previewStart && previewStart < weekStart)
-        : segment.continuesBefore
-    const continuesAfter = resizePreview
-        ? Boolean(previewEnd && previewEnd > weekEnd)
-        : segment.continuesAfter
+    const span = Math.max(1, segment.endCol - segment.startCol + 1)
 
     return (
         <div
-            data-task-id={task.id}
+            data-task-id={baseTask.id}
             data-priority={priority}
             data-color={color}
             className={cn(
                 'pointer-events-auto absolute flex h-5 items-center rounded-md border px-2 text-left text-xs font-medium leading-5',
                 PRIORITY_TONE[color],
-                continuesBefore ? 'rounded-l-none border-l-0' : 'rounded-l-md',
-                continuesAfter ? 'rounded-r-none border-r-0' : 'rounded-r-md',
+                segment.continuesBefore ? 'rounded-l-none border-l-0' : 'rounded-l-md',
+                segment.continuesAfter ? 'rounded-r-none border-r-0' : 'rounded-r-md',
                 isDragging ? 'z-30 shadow-lg' : 'transition-transform duration-150'
             )}
             style={{
-                left: `calc(${(startCol / 7) * 100}% + 2px)`,
+                left: `calc(${(segment.startCol / 7) * 100}% + 2px)`,
                 width: `calc(${(span / 7) * 100}% - 4px)`,
                 top: WEEK_HEADER_HEIGHT + segment.lane * LANE_HEIGHT,
                 transform: `translate(${moveOffset.x}px, ${moveOffset.y}px)`,
@@ -294,7 +280,7 @@ function TaskSegment({
         >
             <button
                 type="button"
-                aria-label={`Открыть задачу «${task.title}»`}
+                aria-label={`Открыть задачу «${baseTask.title}»`}
                 onClick={handleOpen}
                 onPointerDown={beginDrag('move')}
                 onPointerMove={handlePointerMove}
@@ -302,12 +288,12 @@ function TaskSegment({
                 onPointerCancel={resetDrag}
                 className="absolute inset-0 cursor-grab rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
             />
-            <span className="pointer-events-none relative z-10 truncate" title={task.title}>
-                {task.title}
+            <span className="pointer-events-none relative z-10 truncate" title={baseTask.title}>
+                {baseTask.title}
             </span>
             <span
                 role="button"
-                aria-label={`Изменить дату начала задачи «${task.title}»`}
+                aria-label={`Изменить дату начала задачи «${baseTask.title}»`}
                 onPointerDown={beginDrag('start')}
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
@@ -316,7 +302,7 @@ function TaskSegment({
             />
             <span
                 role="button"
-                aria-label={`Изменить дату окончания задачи «${task.title}»`}
+                aria-label={`Изменить дату окончания задачи «${baseTask.title}»`}
                 onPointerDown={beginDrag('end')}
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
@@ -343,6 +329,23 @@ export function CalendarGrid({
 }: CalendarGridProps) {
     const grid = getMonthGrid(year, month)
 
+    // Предпросмотр диапазона вынесен на уровень сетки, чтобы растягивание
+    // на соседние недели отображалось во всех неделях одновременно.
+    const [resizePreview, setResizePreview] = useState<
+        | { taskId: string; startDate: string; endDate: string }
+        | null
+    >(null)
+
+    const displayTasks = resizePreview
+        ? tasks.map((task) =>
+              task.id === resizePreview.taskId
+                  ? { ...task, startDate: resizePreview.startDate, endDate: resizePreview.endDate }
+                  : task
+          )
+        : tasks
+
+    const baseTaskById = new Map(tasks.map((task) => [task.id, task]))
+
     return (
         <div className="-mx-1 overflow-x-auto sm:mx-0">
             <div
@@ -361,7 +364,7 @@ export function CalendarGrid({
                 </div>
 
                 {grid.weeks.map((week) => {
-                    const { segments, laneCount } = layoutWeek(week, tasks)
+                    const { segments, laneCount } = layoutWeek(week, displayTasks)
                     const rowHeight = Math.max(
                         MIN_ROW_HEIGHT,
                         WEEK_HEADER_HEIGHT + Math.max(1, laneCount) * LANE_HEIGHT + 10
@@ -419,6 +422,8 @@ export function CalendarGrid({
 
                             <div className="pointer-events-none absolute inset-0">
                                 {segments.map((segment) => {
+                                    const baseTask = baseTaskById.get(segment.task.id)
+                                    if (!baseTask) return null
                                     const { priority, color } = getTaskPriority(
                                         segment.task.startDate,
                                         segment.task.endDate,
@@ -426,14 +431,21 @@ export function CalendarGrid({
                                     )
                                     return (
                                         <TaskSegment
-                                            key={`${segment.task.id}-${segment.startCol}`}
+                                            key={`${segment.task.id}-${week[0]}`}
                                             segment={segment}
-                                            week={week}
+                                            baseTask={baseTask}
                                             priority={priority}
                                             color={color}
                                             onOpenTask={onOpenTask}
                                             onMoveTask={onMoveTask}
                                             onResizeTask={onResizeTask}
+                                            onResizePreview={(dates) =>
+                                                setResizePreview(
+                                                    dates
+                                                        ? { taskId: baseTask.id, ...dates }
+                                                        : null
+                                                )
+                                            }
                                         />
                                     )
                                 })}

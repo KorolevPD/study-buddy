@@ -167,7 +167,7 @@ export function CalendarView({
                         &gt;
                     </Button>
                     <Button type="button" variant="outline" size="sm" onClick={goToToday}>
-                        Today
+                        Сегодня
                     </Button>
                 </div>
 
