@@ -89,6 +89,66 @@ export function compareIsoDates(a: string, b: string): number {
     return a < b ? -1 : a > b ? 1 : 0
 }
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+/**
+ * Разница в днях между двумя календарными датами: `a - b`.
+ * Положительное значение, если `a` позже `b`.
+ */
+export function daysBetween(a: string, b: string): number {
+    return Math.round((parseIsoDate(a).getTime() - parseIsoDate(b).getTime()) / MS_PER_DAY)
+}
+
+/** Уровень приоритета задачи для окрашивания. */
+export type TaskPriorityColor = 'red' | 'yellow' | 'green'
+
+/**
+ * Приоритет задачи от 1 до 10 — производное значение от текущей даты.
+ * Формула:
+ * - срок уже прошёл (`today > endDate`) — 10;
+ * - задача ещё не началась (`today < startDate`) — 1;
+ * - однодневная задача, день которой совпадает с сегодня — 10;
+ * - иначе `round(day_index / total_days * 10)`, где `total_days = end - start + 1`,
+ *   `day_index = today - start + 1`; если результат 0, приоритет равен 1.
+ */
+export function calculateTaskPriority(
+    startDate: string,
+    endDate: string,
+    todayIso: string
+): number {
+    if (todayIso > endDate) return 10
+    if (todayIso < startDate) return 1
+    if (startDate === endDate) return 10
+
+    const totalDays = daysBetween(endDate, startDate) + 1
+    const dayIndex = daysBetween(todayIso, startDate) + 1
+    const raw = Math.round((dayIndex / totalDays) * 10)
+    return raw === 0 ? 1 : raw
+}
+
+/** Цвет задачи по приоритету: `>=7` красный, `3..6` жёлтый, `<=2` зелёный. */
+export function getTaskPriorityColor(priority: number): TaskPriorityColor {
+    if (priority >= 7) return 'red'
+    if (priority >= 3) return 'yellow'
+    return 'green'
+}
+
+/** Приоритет вместе с цветом — удобно для отрисовки сегмента задачи. */
+export interface TaskPriority {
+    priority: number
+    color: TaskPriorityColor
+}
+
+/** Считает приоритет и цвет задачи от текущей даты. */
+export function getTaskPriority(
+    startDate: string,
+    endDate: string,
+    todayIso: string
+): TaskPriority {
+    const priority = calculateTaskPriority(startDate, endDate, todayIso)
+    return { priority, color: getTaskPriorityColor(priority) }
+}
+
 /** Принадлежит ли дата указанному месяцу (месяц 0–11). */
 export function isDateInMonth(iso: string, year: number, monthIndex: number): boolean {
     const date = parseIsoDate(iso)

@@ -38,7 +38,7 @@
 - **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId`, `pointsBalance`.
 
 ### Задания и дедлайны
-- **Task**: персональная задача календаря: `id`, `title`, `description` (nullable), `startDate` (date), `endDate` (date), `userId` (User), `createdAt`, `updatedAt`. Пользователь видит, редактирует и удаляет только свои задачи — проверка владельца выполняется на сервере.
+- **Task**: персональная задача календаря: `id`, `title`, `description` (nullable), `startDate` (date), `endDate` (date), `userId` (User), `createdAt`, `updatedAt`. Пользователь видит, редактирует и удаляет только свои задачи — проверка владельца выполняется на сервере. Даты можно менять перетаскиванием/растягиванием на календаре через Server Action `updateTaskPeriodAction`. **Приоритет задачи не хранится в БД** — он пересчитывается на лету функцией `calculateTaskPriority` из `@workspace/lib` по текущей дате и используется только для окрашивания (красный/жёлтый/зелёный).
 - **TaskFile**: `id`, `taskId`, `fileUrl` (Supabase Storage).
 
 ### Поинты и геймификация

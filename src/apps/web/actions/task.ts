@@ -7,6 +7,7 @@ import {
     fieldErrorsFromZod,
     parseIsoDate,
     taskRangeSchema,
+    updateTaskPeriodSchema,
     updateTaskSchema,
     type TaskListResult,
     type TaskMutationResult,
@@ -100,6 +101,50 @@ export async function updateTaskAction(input: unknown): Promise<TaskMutationResu
             ok: true,
             task: toCalendarTask(task),
             message: 'Задача сохранена',
+        }
+    } catch {
+        return { ok: false, formError: SAVE_ERROR }
+    }
+}
+
+/** Обновление только периода своей задачи (drag/resize на календаре). */
+export async function updateTaskPeriodAction(input: unknown): Promise<TaskMutationResult> {
+    const user = await getCurrentUser()
+    if (!user) {
+        return { ok: false, formError: AUTH_ERROR }
+    }
+
+    const parsed = updateTaskPeriodSchema.safeParse(input)
+    if (!parsed.success) {
+        return { ok: false, fieldErrors: fieldErrorsFromZod(parsed.error) }
+    }
+
+    try {
+        // `userId` в условии — атомарная проверка владельца на уровне запроса.
+        const { count } = await prisma.task.updateMany({
+            where: { id: parsed.data.id, userId: user.id },
+            data: {
+                startDate: parseIsoDate(parsed.data.startDate),
+                endDate: parseIsoDate(parsed.data.endDate),
+            },
+        })
+
+        if (count === 0) {
+            return { ok: false, formError: ACCESS_ERROR }
+        }
+
+        const task = await prisma.task.findFirst({
+            where: { id: parsed.data.id, userId: user.id },
+        })
+        if (!task) {
+            return { ok: false, formError: ACCESS_ERROR }
+        }
+
+        revalidatePath('/calendar')
+        return {
+            ok: true,
+            task: toCalendarTask(task),
+            message: 'Даты задачи сохранены',
         }
     } catch {
         return { ok: false, formError: SAVE_ERROR }

@@ -1,19 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const { getTasksAction, createTaskAction, updateTaskAction, deleteTaskAction } = vi.hoisted(
-    () => ({
-        getTasksAction: vi.fn(),
-        createTaskAction: vi.fn(),
-        updateTaskAction: vi.fn(),
-        deleteTaskAction: vi.fn(),
-    })
-)
+const {
+    getTasksAction,
+    createTaskAction,
+    updateTaskAction,
+    updateTaskPeriodAction,
+    deleteTaskAction,
+} = vi.hoisted(() => ({
+    getTasksAction: vi.fn(),
+    createTaskAction: vi.fn(),
+    updateTaskAction: vi.fn(),
+    updateTaskPeriodAction: vi.fn(),
+    deleteTaskAction: vi.fn(),
+}))
 
 vi.mock('@/actions/task', () => ({
     getTasksAction,
     createTaskAction,
     updateTaskAction,
+    updateTaskPeriodAction,
     deleteTaskAction,
 }))
 
@@ -139,5 +145,48 @@ describe('Диалог создания задачи', () => {
 
         // Тогда: плашка сразу появилась в календаре
         expect(await screen.findByTitle('Новая задача')).toBeInTheDocument()
+    })
+})
+
+describe('Перетаскивание задачи на календаре', () => {
+    it('должен сохранять новые даты через Server Action после перетаскивания', async () => {
+        // Дано: на календаре есть задача на 4 декабря
+        const task = {
+            id: 't1',
+            title: 'Одна задача',
+            description: null,
+            startDate: '2026-12-04',
+            endDate: '2026-12-04',
+        }
+        updateTaskPeriodAction.mockResolvedValue({
+            ok: true,
+            task: { ...task, startDate: '2026-12-06', endDate: '2026-12-06' },
+        })
+        const rectSpy = vi
+            .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+            .mockReturnValue({ width: 700, left: 0 } as DOMRect)
+        render(
+            <CalendarView
+                initialYear={2026}
+                initialMonth={11}
+                todayIso="2026-12-04"
+                initialTasks={[task]}
+            />
+        )
+
+        // Когда: студент перетаскивает задачу на 2 дня вправо
+        const chip = screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' })
+        fireEvent.pointerDown(chip, { button: 0, clientX: 100 })
+        fireEvent.pointerUp(chip, { clientX: 300 })
+
+        // Тогда: новые даты уходят в Server Action
+        await waitFor(() =>
+            expect(updateTaskPeriodAction).toHaveBeenCalledWith({
+                id: 't1',
+                startDate: '2026-12-06',
+                endDate: '2026-12-06',
+            })
+        )
+        rectSpy.mockRestore()
     })
 })
