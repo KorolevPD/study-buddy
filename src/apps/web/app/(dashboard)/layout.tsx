@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { requireUser } from '@/lib/auth'
 import { LogoutButton } from '@/components/logout-button'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { UserAvatar } from '@/components/user-avatar'
 import { buttonVariants } from '@workspace/ui/components/button'
 
@@ -35,6 +36,7 @@ export default async function DashboardLayout({
                     <div className="flex items-center gap-3">
                         <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
                         <span className="text-sm font-medium">{user.name}</span>
+                        <ThemeToggle />
                         <LogoutButton iconOnly />
                     </div>
                 </div>

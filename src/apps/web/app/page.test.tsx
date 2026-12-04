@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+
+vi.mock('@/components/theme-toggle', () => ({
+  ThemeToggle: () => <button type="button" aria-label="Тема оформления" />,
+}))
+
 import Page from './page'
 
 describe('Начальная страница /', () => {
@@ -41,6 +46,17 @@ describe('Начальная страница /', () => {
     expect(
       screen.getByRole('link', { name: 'Зарегистрироваться' })
     ).toHaveAttribute('href', '/register')
+  })
+
+  it('должен показывать переключатель темы', () => {
+    // Дано: открыта страница /
+    render(<Page />)
+
+    // Когда: страница отображается
+    // Тогда: виден переключатель темы
+    expect(
+      screen.getByRole('button', { name: 'Тема оформления' })
+    ).toBeInTheDocument()
   })
 
   it('не должен содержать прежнюю заглушку «Project ready!»', () => {

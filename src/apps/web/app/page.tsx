@@ -1,10 +1,14 @@
 import Link from "next/link"
 import { buttonVariants } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
+import { ThemeToggle } from "@/components/theme-toggle"
 
 export default function Page() {
   return (
-    <main className="flex min-h-svh items-center justify-center p-6">
+    <main className="relative flex min-h-svh items-center justify-center p-6">
+      <div className="absolute right-4 top-4">
+        <ThemeToggle />
+      </div>
       <div className="flex w-full max-w-md flex-col items-center gap-8 text-center">
         <h1 className="font-heading text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
           Study-Buddy
