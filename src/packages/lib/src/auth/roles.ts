@@ -17,6 +17,7 @@ export const ROUTE_ACCESS_RULES: readonly RouteAccessRule[] = [
     { prefix: '/admin', roles: ['ADMIN'] },
     { prefix: '/teacher', roles: ['ADMIN', 'TEACHER'] },
     { prefix: '/dashboard', roles: ALL_ROLES },
+    { prefix: '/calendar', roles: ALL_ROLES },
     { prefix: '/profile', roles: ALL_ROLES },
 ]
 
