@@ -18,6 +18,8 @@ import { layoutWeek, type WeekSegment } from './calendar-layout'
 const WEEK_HEADER_HEIGHT = 30
 const LANE_HEIGHT = 24
 const MIN_ROW_HEIGHT = 96
+/** Смещение курсора (px), после которого жест считается перетаскиванием. */
+const DRAG_THRESHOLD = 4
 
 /**
  * Цвета отрезка задачи по её приоритету.
@@ -52,6 +54,7 @@ type DragMode = 'move' | 'start' | 'end'
 interface DragState {
     mode: DragMode
     startX: number
+    startY: number
     rowEl: HTMLElement
     /** День под курсором в момент начала перетаскивания. */
     originDay: string
@@ -156,6 +159,7 @@ function TaskSegment({
             dragRef.current = {
                 mode,
                 startX: event.clientX,
+                startY: event.clientY,
                 rowEl,
                 originDay,
             }
@@ -174,14 +178,19 @@ function TaskSegment({
         const drag = dragRef.current
         if (!drag) return
 
+        const moved =
+            Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >
+            DRAG_THRESHOLD
         const targetDay = getDayUnderPointer(drag.rowEl, event.clientX, event.clientY)
         resetDrag()
+
+        // Любое перетаскивание (даже без смены даты) не должно открывать карточку.
+        if (moved) suppressClickRef.current = true
         if (!targetDay) return
 
         if (drag.mode === 'move') {
             const deltaDays = daysBetween(targetDay, drag.originDay)
             if (deltaDays !== 0 && onMoveTask) {
-                suppressClickRef.current = true
                 onMoveTask(task, deltaDays)
             }
             return
@@ -190,7 +199,6 @@ function TaskSegment({
         if (!onResizeTask) return
         const currentDate = drag.mode === 'start' ? task.startDate : task.endDate
         if (targetDay !== currentDate) {
-            suppressClickRef.current = true
             onResizeTask(task, drag.mode, targetDay)
         }
     }

@@ -294,6 +294,22 @@ describe('Перетаскивание и растягивание задач', 
         rectSpy.mockRestore()
     })
 
+    it('не должен открывать карточку, если перетаскивание не изменило дату', () => {
+        // Дано: задача на календаре
+        const { onOpenTask } = renderGrid([SINGLE_TASK])
+
+        const chip = screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' })
+
+        // Когда: пользователь «тянет» задачу, но отпускает в той же колонке
+        // (курсор сдвинулся, дата не изменилась), затем происходит клик
+        fireEvent.pointerDown(chip, { button: 0, clientX: 100 })
+        fireEvent.pointerUp(chip, { clientX: 105 })
+        fireEvent.click(chip)
+
+        // Тогда: карточка не открывается
+        expect(onOpenTask).not.toHaveBeenCalled()
+    })
+
     it('должен переносить задачу на другую неделю', () => {
         // Дано: задача в первой неделе сетки, строки по 100px
         const onMoveTask = vi.fn()
