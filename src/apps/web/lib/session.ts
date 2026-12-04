@@ -49,16 +49,28 @@ export function signSession(
  */
 export function verifySessionToken(
     token: string | undefined | null,
-    secret: string = getAuthSecret()
+    secret?: string
 ): SessionPayload | null {
+    // Сначала проверяем наличие токена: без него разбирать нечего и секрет не нужен.
+    // Это критично для production без `AUTH_SECRET`, где `getAuthSecret()` бросает исключение,
+    // а публичные страницы (/login, /register) не должны падать с 500.
     if (!token) return null
+
+    let resolvedSecret: string
+    try {
+        resolvedSecret = secret ?? getAuthSecret()
+    } catch {
+        // Секрет для проверки подписи недоступен (production без `AUTH_SECRET`).
+        // Считаем сессию недействительной вместо падения страницы.
+        return null
+    }
 
     const separator = token.lastIndexOf('.')
     if (separator <= 0 || separator === token.length - 1) return null
 
     const body = token.slice(0, separator)
     const signature = token.slice(separator + 1)
-    const expected = signBody(body, secret)
+    const expected = signBody(body, resolvedSecret)
 
     const providedBuffer = Buffer.from(signature)
     const expectedBuffer = Buffer.from(expected)
