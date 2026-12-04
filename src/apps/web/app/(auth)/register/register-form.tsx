@@ -5,9 +5,16 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { registerSchema, type RegisterInput } from '@workspace/lib'
+import { Alert, AlertDescription } from '@workspace/ui/components/alert'
 import { Button } from '@workspace/ui/components/button'
+import {
+    Field,
+    FieldDescription,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+} from '@workspace/ui/components/field'
 import { Input } from '@workspace/ui/components/input'
-import { Label } from '@workspace/ui/components/label'
 import { registerAction } from '@/actions/auth'
 import { applyServerErrors, getFieldErrorMessage } from '@/lib/form'
 import { createZodResolver } from '@/lib/zod-resolver'
@@ -48,58 +55,51 @@ export function RegisterForm() {
             </div>
 
             {formError ? (
-                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-                    {formError}
-                </p>
+                <Alert
+                    variant="destructive"
+                    className="border-destructive/30 bg-destructive/10"
+                >
+                    <AlertDescription>{formError}</AlertDescription>
+                </Alert>
             ) : null}
 
-            <div className="flex flex-col gap-1.5">
-                <Label htmlFor="name">Имя</Label>
-                <Input
-                    id="name"
-                    autoComplete="name"
-                    aria-invalid={Boolean(errors.name)}
-                    {...register('name')}
-                />
-                {getFieldErrorMessage(errors, 'name') ? (
-                    <p className="text-sm text-destructive" role="alert">
-                        {getFieldErrorMessage(errors, 'name')}
-                    </p>
-                ) : null}
-            </div>
+            <FieldGroup className="gap-5">
+                <Field data-invalid={Boolean(errors.name)}>
+                    <FieldLabel htmlFor="name">Имя</FieldLabel>
+                    <Input
+                        id="name"
+                        autoComplete="name"
+                        aria-invalid={Boolean(errors.name)}
+                        {...register('name')}
+                    />
+                    <FieldError>{getFieldErrorMessage(errors, 'name')}</FieldError>
+                </Field>
 
-            <div className="flex flex-col gap-1.5">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    aria-invalid={Boolean(errors.email)}
-                    {...register('email')}
-                />
-                {getFieldErrorMessage(errors, 'email') ? (
-                    <p className="text-sm text-destructive" role="alert">
-                        {getFieldErrorMessage(errors, 'email')}
-                    </p>
-                ) : null}
-            </div>
+                <Field data-invalid={Boolean(errors.email)}>
+                    <FieldLabel htmlFor="email">Email</FieldLabel>
+                    <Input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        aria-invalid={Boolean(errors.email)}
+                        {...register('email')}
+                    />
+                    <FieldError>{getFieldErrorMessage(errors, 'email')}</FieldError>
+                </Field>
 
-            <div className="flex flex-col gap-1.5">
-                <Label htmlFor="password">Пароль</Label>
-                <Input
-                    id="password"
-                    type="password"
-                    autoComplete="new-password"
-                    aria-invalid={Boolean(errors.password)}
-                    {...register('password')}
-                />
-                <p className="text-xs text-muted-foreground">Не короче 8 символов.</p>
-                {getFieldErrorMessage(errors, 'password') ? (
-                    <p className="text-sm text-destructive" role="alert">
-                        {getFieldErrorMessage(errors, 'password')}
-                    </p>
-                ) : null}
-            </div>
+                <Field data-invalid={Boolean(errors.password)}>
+                    <FieldLabel htmlFor="password">Пароль</FieldLabel>
+                    <Input
+                        id="password"
+                        type="password"
+                        autoComplete="new-password"
+                        aria-invalid={Boolean(errors.password)}
+                        {...register('password')}
+                    />
+                    <FieldDescription>Не короче 8 символов.</FieldDescription>
+                    <FieldError>{getFieldErrorMessage(errors, 'password')}</FieldError>
+                </Field>
+            </FieldGroup>
 
             <Button type="submit" className="w-full" disabled={isSubmitting}>
                 Зарегистрироваться

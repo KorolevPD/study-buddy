@@ -60,3 +60,17 @@ APP_URL=http://localhost:3000
 3. `cd packages/db && npx prisma migrate dev`.
 4. Задать `AUTH_SECRET` и `APP_URL` в `apps/web/.env.local`.
 5. `npm run dev` из `src`, открыть http://localhost:3000.
+
+### Production: обязательный `AUTH_SECRET`
+
+`AUTH_SECRET` — секрет подписи сессионной cookie. Требования:
+
+- длина **не менее 16 символов**;
+- переменная **обязательна в production** (`NODE_ENV=production`), без неё приложение не может подписывать сессии.
+
+Поведение при отсутствии `AUTH_SECRET` в production:
+
+- публичные страницы `/`, `/login`, `/register`, `/forgot-password`, `/403` отвечают `200` и не показывают пустой экран — пришедший из браузера токен просто считается недействительным;
+- при попытке создать сессию (вход в аккаунт) `getAuthSecret()` предсказуемо бросает ошибку (`fail fast`): `AUTH_SECRET не настроен: задайте переменную окружения длиной не менее 16 символов`.
+
+Задайте переменную в окружении хостинга (например, Vercel → Environment Variables) до первого деплоя.

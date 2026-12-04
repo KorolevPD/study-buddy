@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { requireUser } from '@/lib/auth'
 import { LogoutButton } from '@/components/logout-button'
 import { UserAvatar } from '@/components/user-avatar'
+import { buttonVariants } from '@workspace/ui/components/button'
 
 export default async function DashboardLayout({
     children,
@@ -16,26 +17,24 @@ export default async function DashboardLayout({
                         <Link href="/dashboard" className="font-heading text-lg font-semibold">
                             Study-Buddy
                         </Link>
-                        <nav aria-label="Основная навигация" className="flex gap-3 text-sm">
+                        <nav aria-label="Основная навигация" className="flex items-center gap-1">
                             <Link
                                 href="/calendar"
-                                className="text-muted-foreground transition-colors hover:text-foreground"
+                                className={buttonVariants({ variant: 'ghost', size: 'sm' })}
                             >
                                 Календарь
                             </Link>
                             <Link
                                 href="/profile"
-                                className="text-muted-foreground transition-colors hover:text-foreground"
+                                className={buttonVariants({ variant: 'ghost', size: 'sm' })}
                             >
                                 Профиль
                             </Link>
                         </nav>
                     </div>
                     <div className="flex items-center gap-3">
-                        <div className="flex items-center gap-2">
-                            <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
-                            <span className="text-sm font-medium">{user.name}</span>
-                        </div>
+                        <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
+                        <span className="text-sm font-medium">{user.name}</span>
                         <LogoutButton iconOnly />
                     </div>
                 </div>

@@ -12,6 +12,7 @@ import {
     type TaskPriorityColor,
 } from '@workspace/lib'
 import { Button } from '@workspace/ui/components/button'
+import { Card } from '@workspace/ui/components/card'
 import { cn } from '@workspace/ui/lib/utils'
 import {
     layoutWeek,
@@ -29,11 +30,12 @@ const DRAG_THRESHOLD = 4
 
 /**
  * Цвета отрезка задачи по её приоритету.
- * Зелёный — исходный цвет задачи (как до появления приоритета).
+ * Выражены через семантические токены: красный — `destructive`,
+ * жёлтый — `chart-1`, зелёный — `primary` (исходный цвет задачи).
  */
 const PRIORITY_TONE: Record<TaskPriorityColor, string> = {
-    red: 'border-red-500/40 bg-red-500/15 text-red-700 dark:text-red-400',
-    yellow: 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-400',
+    red: 'border-destructive/40 bg-destructive/15 text-destructive',
+    yellow: 'border-chart-1/60 bg-chart-1/20 text-foreground',
     green: 'border-primary/20 bg-primary/10 text-primary',
 }
 
@@ -348,9 +350,9 @@ export function CalendarGrid({
 
     return (
         <div className="-mx-1 overflow-x-auto sm:mx-0">
-            <div
+            <Card
                 data-calendar-grid
-                className="min-w-[640px] overflow-hidden rounded-2xl border bg-card text-card-foreground"
+                className="min-w-[640px] overflow-hidden [--card-spacing:0px]"
             >
                 <div className="grid grid-cols-7 border-b bg-muted/40">
                     {WEEKDAY_LABELS.map((label) => (
@@ -453,7 +455,7 @@ export function CalendarGrid({
                         </div>
                     )
                 })}
-            </div>
+            </Card>
         </div>
     )
 }

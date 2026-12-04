@@ -10,6 +10,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@workspace/ui/components/alert-dialog'
+import { Alert, AlertDescription } from '@workspace/ui/components/alert'
 import { Button } from '@workspace/ui/components/button'
 import { deleteTaskAction } from '@/actions/task'
 
@@ -55,9 +56,12 @@ export function DeleteTaskDialog({ task, onClose, onDeleted }: DeleteTaskDialogP
                 </AlertDialogHeader>
 
                 {formError ? (
-                    <p className="text-sm text-destructive" role="alert">
-                        {formError}
-                    </p>
+                    <Alert
+                        variant="destructive"
+                        className="border-destructive/30 bg-destructive/10"
+                    >
+                        <AlertDescription>{formError}</AlertDescription>
+                    </Alert>
                 ) : null}
 
                 <AlertDialogFooter>

@@ -1,4 +1,5 @@
 import { requireUser } from '@/lib/auth'
+import { Card, CardContent } from '@workspace/ui/components/card'
 
 export default async function DashboardPage() {
     await requireUser('/dashboard')
@@ -10,11 +11,13 @@ export default async function DashboardPage() {
                     Календарь заданий
                 </h1>
             </div>
-            <section className="rounded-2xl border bg-card p-6 text-card-foreground">
-                <p className="text-sm text-muted-foreground">
-                    Календарь, задания и дедлайны появятся в следующих задачах.
-                </p>
-            </section>
+            <Card>
+                <CardContent>
+                    <p className="text-sm text-muted-foreground">
+                        Календарь, задания и дедлайны появятся в следующих задачах.
+                    </p>
+                </CardContent>
+            </Card>
         </div>
     )
 }
