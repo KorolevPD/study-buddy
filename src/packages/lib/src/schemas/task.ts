@@ -72,6 +72,15 @@ export const updateTaskSchema = taskFieldsSchema
     })
     .refine((data) => data.endDate >= data.startDate, periodRefinement)
 
+/** Обновление только периода задачи (drag/resize на календаре). */
+export const updateTaskPeriodSchema = z
+    .object({
+        id: z.string({ message: 'Не указана задача' }).min(1, 'Не указана задача'),
+        startDate: isoDateSchema,
+        endDate: isoDateSchema,
+    })
+    .refine((data) => data.endDate >= data.startDate, periodRefinement)
+
 export const deleteTaskSchema = z.object({
     id: z.string({ message: 'Не указана задача' }).min(1, 'Не указана задача'),
 })
@@ -86,5 +95,6 @@ export const taskRangeSchema = z
 export type TaskFormInput = z.infer<typeof taskFieldsSchema>
 export type CreateTaskInput = z.infer<typeof createTaskSchema>
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>
+export type UpdateTaskPeriodInput = z.infer<typeof updateTaskPeriodSchema>
 export type DeleteTaskInput = z.infer<typeof deleteTaskSchema>
 export type TaskRangeInput = z.infer<typeof taskRangeSchema>

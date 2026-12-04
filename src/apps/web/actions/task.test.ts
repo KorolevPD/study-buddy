@@ -24,6 +24,7 @@ import {
     deleteTaskAction,
     getTasksAction,
     updateTaskAction,
+    updateTaskPeriodAction,
 } from './task'
 
 const USER = {
@@ -222,6 +223,101 @@ describe('Редактирование задачи', () => {
         expect(result.ok).toBe(false)
         if (result.ok) throw new Error('ожидалась ошибка')
         expect(result.formError).toBe('Требуется авторизация')
+        expect(prismaMock.task.updateMany).not.toHaveBeenCalled()
+    })
+})
+
+describe('Обновление периода задачи (drag/resize)', () => {
+    it('не должен обновлять период без авторизации', async () => {
+        // Дано: сессии нет
+        authMock.getCurrentUser.mockResolvedValue(null)
+
+        // Когда: клиент напрямую вызывает действие
+        const result = await updateTaskPeriodAction({
+            id: 't1',
+            startDate: '2026-12-05',
+            endDate: '2026-12-07',
+        })
+
+        // Тогда: действие отклонено, БД не трогаем
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toBe('Требуется авторизация')
+        expect(prismaMock.task.updateMany).not.toHaveBeenCalled()
+    })
+
+    it('не должен обновлять период чужой задачи', async () => {
+        // Дано: updateMany не нашёл задачу с таким userId
+        prismaMock.task.updateMany.mockResolvedValue({ count: 0 })
+
+        // Когда: пользователь подставляет id чужой задачи
+        const result = await updateTaskPeriodAction({
+            id: 'foreign',
+            startDate: '2026-12-05',
+            endDate: '2026-12-07',
+        })
+
+        // Тогда: ошибка доступа, проверка владельца в where
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toBe('Нет доступа к задаче')
+        expect(prismaMock.task.updateMany).toHaveBeenCalledWith({
+            where: { id: 'foreign', userId: 'u1' },
+            data: {
+                startDate: new Date('2026-12-05T00:00:00.000Z'),
+                endDate: new Date('2026-12-07T00:00:00.000Z'),
+            },
+        })
+        expect(prismaMock.task.findFirst).not.toHaveBeenCalled()
+    })
+
+    it('должен сохранять только новые даты своей задачи', async () => {
+        // Дано: задача принадлежит пользователю
+        prismaMock.task.updateMany.mockResolvedValue({ count: 1 })
+        prismaMock.task.findFirst.mockResolvedValue({
+            ...TASK_RECORD,
+            startDate: new Date('2026-12-05T00:00:00.000Z'),
+            endDate: new Date('2026-12-07T00:00:00.000Z'),
+        })
+
+        // Когда: студент перетащил задачу
+        const result = await updateTaskPeriodAction({
+            id: 't1',
+            startDate: '2026-12-05',
+            endDate: '2026-12-07',
+        })
+
+        // Тогда: изменены только даты, title/description не затрагиваются
+        expect(result.ok).toBe(true)
+        if (!result.ok) throw new Error('ожидался успех')
+        expect(result.task).toMatchObject({
+            id: 't1',
+            startDate: '2026-12-05',
+            endDate: '2026-12-07',
+        })
+        expect(prismaMock.task.updateMany).toHaveBeenCalledWith({
+            where: { id: 't1', userId: 'u1' },
+            data: {
+                startDate: new Date('2026-12-05T00:00:00.000Z'),
+                endDate: new Date('2026-12-07T00:00:00.000Z'),
+            },
+        })
+    })
+
+    it('должен отклонять дату окончания раньше даты начала', async () => {
+        // Дано/Когда: конец периода раньше начала
+        const result = await updateTaskPeriodAction({
+            id: 't1',
+            startDate: '2026-12-07',
+            endDate: '2026-12-05',
+        })
+
+        // Тогда: ошибка валидации, сохранения нет, endDate >= startDate
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.fieldErrors?.endDate).toBe(
+            'Дата окончания не может быть раньше даты начала'
+        )
         expect(prismaMock.task.updateMany).not.toHaveBeenCalled()
     })
 })

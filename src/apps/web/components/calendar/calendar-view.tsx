@@ -8,8 +8,14 @@ import {
     type CalendarTask,
 } from '@workspace/lib'
 import { Button } from '@workspace/ui/components/button'
-import { getTasksAction } from '@/actions/task'
-import { CalendarGrid } from './calendar-grid'
+import { getTasksAction, updateTaskPeriodAction } from '@/actions/task'
+import { CalendarGrid, type TaskResizeEdge } from './calendar-grid'
+import {
+    moveTaskDates,
+    resizeTaskEndDate,
+    resizeTaskStartDate,
+    type TaskDateRange,
+} from './calendar-layout'
 import { DeleteTaskDialog } from './task-delete-dialog'
 import { TaskDetailsDialog } from './task-details-dialog'
 import { TaskFormDialog } from './task-form-dialog'
@@ -98,6 +104,40 @@ export function CalendarView({
         setTasks((previous) => previous.filter((task) => task.id !== id))
     }
 
+    /**
+     * Сохраняет новый период задачи через отдельный Server Action.
+     * Сначала обновляет календарь оптимистично, при ошибке откатывает даты.
+     */
+    async function persistDates(task: CalendarTask, dates: TaskDateRange) {
+        const previous = task
+        applyTask({ ...task, ...dates })
+
+        const result = await updateTaskPeriodAction({ id: task.id, ...dates })
+        if (!result.ok) {
+            applyTask(previous)
+            setStatus('error')
+            setErrorMessage(result.formError ?? 'Не удалось сохранить даты задачи')
+            return
+        }
+
+        if (result.task) applyTask(result.task)
+        setStatus('idle')
+        setErrorMessage(undefined)
+    }
+
+    function handleMoveTask(task: CalendarTask, deltaDays: number) {
+        const dates = moveTaskDates(task.startDate, task.endDate, deltaDays)
+        void persistDates(task, dates)
+    }
+
+    function handleResizeTask(task: CalendarTask, edge: TaskResizeEdge, date: string) {
+        const dates =
+            edge === 'start'
+                ? resizeTaskStartDate(task.startDate, task.endDate, date)
+                : resizeTaskEndDate(task.startDate, task.endDate, date)
+        void persistDates(task, dates)
+    }
+
     return (
         <section className="flex flex-col gap-4" aria-busy={status === 'loading'}>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -127,7 +167,7 @@ export function CalendarView({
                         &gt;
                     </Button>
                     <Button type="button" variant="outline" size="sm" onClick={goToToday}>
-                        Today
+                        Сегодня
                     </Button>
                 </div>
 
@@ -165,6 +205,8 @@ export function CalendarView({
                     tasks={tasks}
                     onAddTask={(iso) => setFormState({ mode: 'create', date: iso })}
                     onOpenTask={(task) => setDetailsTask(task)}
+                    onMoveTask={handleMoveTask}
+                    onResizeTask={handleResizeTask}
                 />
             </div>
 

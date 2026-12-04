@@ -1,4 +1,55 @@
-import type { CalendarTask } from '@workspace/lib'
+import { addDays, type CalendarTask } from '@workspace/lib'
+
+/** Новый период задачи после перетаскивания за тело. */
+export interface TaskDateRange {
+    startDate: string
+    endDate: string
+}
+
+/**
+ * Сдвигает задачу целиком на `deltaDays` дней, сохраняя длительность.
+ * Используется при перетаскивании задачи за тело.
+ */
+export function moveTaskDates(
+    startDate: string,
+    endDate: string,
+    deltaDays: number
+): TaskDateRange {
+    return {
+        startDate: addDays(startDate, deltaDays),
+        endDate: addDays(endDate, deltaDays),
+    }
+}
+
+/**
+ * Меняет только дату начала (растягивание за левый край).
+ * Дата начала не может уйти позже даты окончания.
+ */
+export function resizeTaskStartDate(
+    startDate: string,
+    endDate: string,
+    newStartDate: string
+): TaskDateRange {
+    return {
+        startDate: newStartDate > endDate ? endDate : newStartDate,
+        endDate,
+    }
+}
+
+/**
+ * Меняет только дату окончания (растягивание за правый край).
+ * Дата окончания не может уйти раньше даты начала.
+ */
+export function resizeTaskEndDate(
+    startDate: string,
+    endDate: string,
+    newEndDate: string
+): TaskDateRange {
+    return {
+        startDate,
+        endDate: newEndDate < startDate ? startDate : newEndDate,
+    }
+}
 
 /** Непрерывный отрезок задачи внутри одной недели календаря. */
 export interface WeekSegment {
