@@ -1,6 +1,7 @@
 import Link from 'next/link'
-import { requireUser, ROLE_LABELS } from '@/lib/auth'
+import { requireUser } from '@/lib/auth'
 import { LogoutButton } from '@/components/logout-button'
+import { UserAvatar } from '@/components/user-avatar'
 
 export default async function DashboardLayout({
     children,
@@ -31,10 +32,11 @@ export default async function DashboardLayout({
                         </nav>
                     </div>
                     <div className="flex items-center gap-3">
-                        <span className="text-sm text-muted-foreground">
-                            {user.name} · {ROLE_LABELS[user.role]}
-                        </span>
-                        <LogoutButton />
+                        <div className="flex items-center gap-2">
+                            <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
+                            <span className="text-sm font-medium">{user.name}</span>
+                        </div>
+                        <LogoutButton iconOnly />
                     </div>
                 </div>
             </header>

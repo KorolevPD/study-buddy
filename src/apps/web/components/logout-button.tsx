@@ -2,10 +2,16 @@
 
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { RiLogoutBoxRLine } from '@remixicon/react'
 import { Button } from '@workspace/ui/components/button'
 import { logoutAction } from '@/actions/auth'
 
-export function LogoutButton() {
+interface LogoutButtonProps {
+    /** Компактный вид для хедера: красная иконка без текста, с `aria-label`. */
+    iconOnly?: boolean
+}
+
+export function LogoutButton({ iconOnly = false }: LogoutButtonProps) {
     const router = useRouter()
     const [isPending, startTransition] = useTransition()
 
@@ -15,6 +21,20 @@ export function LogoutButton() {
             router.replace(result.ok ? (result.redirectTo ?? '/login') : '/login')
             router.refresh()
         })
+    }
+
+    if (iconOnly) {
+        return (
+            <Button
+                variant="destructive"
+                size="icon-sm"
+                aria-label="Выйти"
+                onClick={handleLogout}
+                disabled={isPending}
+            >
+                <RiLogoutBoxRLine aria-hidden />
+            </Button>
+        )
     }
 
     return (
