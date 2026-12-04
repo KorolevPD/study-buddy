@@ -4,9 +4,15 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useForm } from 'react-hook-form'
 import { forgotPasswordSchema, type ForgotPasswordInput } from '@workspace/lib'
+import { Alert, AlertDescription } from '@workspace/ui/components/alert'
 import { Button } from '@workspace/ui/components/button'
+import {
+    Field,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+} from '@workspace/ui/components/field'
 import { Input } from '@workspace/ui/components/input'
-import { Label } from '@workspace/ui/components/label'
 import { requestPasswordResetAction } from '@/actions/auth'
 import { getFieldErrorMessage } from '@/lib/form'
 import { createZodResolver } from '@/lib/zod-resolver'
@@ -44,38 +50,35 @@ export function ForgotPasswordForm() {
             </div>
 
             {message ? (
-                <p
-                    className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground"
-                    role="status"
-                >
-                    {message}
-                </p>
+                <Alert role="status">
+                    <AlertDescription>{message}</AlertDescription>
+                </Alert>
             ) : null}
 
             {devResetUrl ? (
-                <p className="rounded-lg border border-dashed px-3 py-2 text-xs break-all text-muted-foreground">
-                    Для проверки в dev:{' '}
-                    <Link href={devResetUrl} className="underline underline-offset-4">
-                        открыть ссылку сброса
-                    </Link>
-                </p>
+                <Alert role="status" className="border-dashed">
+                    <AlertDescription className="text-xs break-all">
+                        Для проверки в dev:{' '}
+                        <Link href={devResetUrl} className="underline underline-offset-4">
+                            открыть ссылку сброса
+                        </Link>
+                    </AlertDescription>
+                </Alert>
             ) : null}
 
-            <div className="flex flex-col gap-1.5">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    aria-invalid={Boolean(errors.email)}
-                    {...register('email')}
-                />
-                {getFieldErrorMessage(errors, 'email') ? (
-                    <p className="text-sm text-destructive" role="alert">
-                        {getFieldErrorMessage(errors, 'email')}
-                    </p>
-                ) : null}
-            </div>
+            <FieldGroup className="gap-5">
+                <Field data-invalid={Boolean(errors.email)}>
+                    <FieldLabel htmlFor="email">Email</FieldLabel>
+                    <Input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        aria-invalid={Boolean(errors.email)}
+                        {...register('email')}
+                    />
+                    <FieldError>{getFieldErrorMessage(errors, 'email')}</FieldError>
+                </Field>
+            </FieldGroup>
 
             <Button type="submit" className="w-full" disabled={isSubmitting}>
                 Отправить ссылку

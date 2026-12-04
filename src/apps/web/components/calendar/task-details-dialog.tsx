@@ -2,6 +2,7 @@
 
 import { formatDateRangeLabel, type CalendarTask } from '@workspace/lib'
 import { Button } from '@workspace/ui/components/button'
+import { Card, CardContent } from '@workspace/ui/components/card'
 import {
     Dialog,
     DialogContent,
@@ -10,8 +11,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@workspace/ui/components/dialog'
+import { Field, FieldLabel } from '@workspace/ui/components/field'
 import { Input } from '@workspace/ui/components/input'
-import { Label } from '@workspace/ui/components/label'
 
 interface TaskDetailsDialogProps {
     task: CalendarTask
@@ -46,62 +47,61 @@ const DEMO_MESSAGES: readonly DemoMessage[] = [
 /** Заглушка чата с ИИ: история сообщений и неактивное поле ввода. */
 function TaskAiChat() {
     return (
-        <section
-            aria-labelledby="task-ai-chat-title"
-            className="flex flex-col gap-2 rounded-xl border bg-muted/30 p-3"
-        >
-            <h3 id="task-ai-chat-title" className="text-sm font-semibold">
-                Чат с ИИ
-            </h3>
+        <Card size="sm">
+            <CardContent className="flex flex-col gap-2">
+                <h3 id="task-ai-chat-title" className="text-sm font-semibold">
+                    Чат с ИИ
+                </h3>
 
-            <div
-                role="log"
-                aria-live="polite"
-                aria-label="История сообщений с ИИ"
-                className="flex max-h-40 flex-col gap-2 overflow-y-auto"
-            >
-                {DEMO_MESSAGES.map((message, index) => (
-                    <div
-                        key={index}
-                        className={
-                            message.role === 'user'
-                                ? 'ml-auto max-w-[85%] rounded-lg bg-primary/10 px-2 py-1 text-xs'
-                                : 'mr-auto max-w-[85%] rounded-lg bg-background px-2 py-1 text-xs'
-                        }
-                    >
-                        <span className="sr-only">
-                            {message.role === 'user' ? 'Вы: ' : 'ИИ: '}
-                        </span>
-                        {message.content}
-                    </div>
-                ))}
-            </div>
-
-            <form
-                className="flex items-end gap-2"
-                aria-describedby="task-ai-chat-hint"
-                onSubmit={(event) => event.preventDefault()}
-            >
-                <div className="flex flex-1 flex-col gap-1">
-                    <Label htmlFor="task-ai-chat-input" className="sr-only">
-                        Сообщение ИИ-помощнику
-                    </Label>
-                    <Input
-                        id="task-ai-chat-input"
-                        placeholder="Напишите сообщение…"
-                        autoComplete="off"
-                        disabled
-                    />
+                <div
+                    role="log"
+                    aria-live="polite"
+                    aria-label="История сообщений с ИИ"
+                    className="flex max-h-40 flex-col gap-2 overflow-y-auto"
+                >
+                    {DEMO_MESSAGES.map((message, index) => (
+                        <div
+                            key={index}
+                            className={
+                                message.role === 'user'
+                                    ? 'ml-auto max-w-[85%] rounded-lg bg-primary/10 px-2 py-1 text-xs'
+                                    : 'mr-auto max-w-[85%] rounded-lg bg-background px-2 py-1 text-xs'
+                            }
+                        >
+                            <span className="sr-only">
+                                {message.role === 'user' ? 'Вы: ' : 'ИИ: '}
+                            </span>
+                            {message.content}
+                        </div>
+                    ))}
                 </div>
-                <Button type="submit" variant="secondary" disabled>
-                    Отправить
-                </Button>
-            </form>
 
-            <p id="task-ai-chat-hint" className="text-xs text-muted-foreground">
-                Отправка сообщений пока недоступна — это демонстрация интерфейса.
-            </p>
-        </section>
+                <form
+                    className="flex items-end gap-2"
+                    aria-describedby="task-ai-chat-hint"
+                    onSubmit={(event) => event.preventDefault()}
+                >
+                    <Field className="flex-1">
+                        <FieldLabel htmlFor="task-ai-chat-input" className="sr-only">
+                            Сообщение ИИ-помощнику
+                        </FieldLabel>
+                        <Input
+                            id="task-ai-chat-input"
+                            placeholder="Напишите сообщение…"
+                            autoComplete="off"
+                            disabled
+                        />
+                    </Field>
+                    <Button type="submit" variant="secondary" disabled>
+                        Отправить
+                    </Button>
+                </form>
+
+                <p id="task-ai-chat-hint" className="text-xs text-muted-foreground">
+                    Отправка сообщений пока недоступна — это демонстрация интерфейса.
+                </p>
+            </CardContent>
+        </Card>
     )
 }
 

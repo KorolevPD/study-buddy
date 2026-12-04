@@ -1,5 +1,8 @@
 import Link from 'next/link'
 import { requireRole, ROLE_LABELS } from '@/lib/auth'
+import { Badge } from '@workspace/ui/components/badge'
+import { buttonVariants } from '@workspace/ui/components/button'
+import { Card, CardContent } from '@workspace/ui/components/card'
 
 export default async function TeacherPage() {
     const user = await requireRole(['ADMIN', 'TEACHER'], '/teacher')
@@ -10,20 +13,20 @@ export default async function TeacherPage() {
                 <h1 className="font-heading text-3xl font-semibold tracking-tight">
                     Кабинет преподавателя
                 </h1>
-                <Link
-                    href="/dashboard"
-                    className="text-sm text-muted-foreground underline-offset-4 hover:underline"
-                >
+                <Link href="/dashboard" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
                     На главную
                 </Link>
             </div>
-            <p className="text-muted-foreground">
-                {user.name}, роль {ROLE_LABELS[user.role]}. Проверка заданий появится в следующих
-                задачах.
+            <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                {user.name}
+                <Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
+                Проверка заданий появится в следующих задачах.
             </p>
-            <section className="rounded-2xl border bg-card p-6 text-card-foreground">
-                <p className="text-sm text-muted-foreground">Раздел пока пуст.</p>
-            </section>
+            <Card>
+                <CardContent>
+                    <p className="text-sm text-muted-foreground">Раздел пока пуст.</p>
+                </CardContent>
+            </Card>
         </main>
     )
 }

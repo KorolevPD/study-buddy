@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { requireUser, ROLE_LABELS } from '@/lib/auth'
 import { LogoutButton } from '@/components/logout-button'
+import { Badge } from '@workspace/ui/components/badge'
+import { buttonVariants } from '@workspace/ui/components/button'
 
 export default async function DashboardLayout({
     children,
@@ -15,25 +17,24 @@ export default async function DashboardLayout({
                         <Link href="/dashboard" className="font-heading text-lg font-semibold">
                             Study-Buddy
                         </Link>
-                        <nav aria-label="Основная навигация" className="flex gap-3 text-sm">
+                        <nav aria-label="Основная навигация" className="flex items-center gap-1">
                             <Link
                                 href="/calendar"
-                                className="text-muted-foreground transition-colors hover:text-foreground"
+                                className={buttonVariants({ variant: 'ghost', size: 'sm' })}
                             >
                                 Календарь
                             </Link>
                             <Link
                                 href="/profile"
-                                className="text-muted-foreground transition-colors hover:text-foreground"
+                                className={buttonVariants({ variant: 'ghost', size: 'sm' })}
                             >
                                 Профиль
                             </Link>
                         </nav>
                     </div>
                     <div className="flex items-center gap-3">
-                        <span className="text-sm text-muted-foreground">
-                            {user.name} · {ROLE_LABELS[user.role]}
-                        </span>
+                        <span className="text-sm text-muted-foreground">{user.name}</span>
+                        <Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
                         <LogoutButton />
                     </div>
                 </div>
