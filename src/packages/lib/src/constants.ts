@@ -14,7 +14,17 @@ export const TASK_TYPES = {
 
 export type TaskType = typeof TASK_TYPES[keyof typeof TASK_TYPES]
 
-export const AI_DAILY_TOKEN_LIMIT = 10000 // Пример лимита
+/** Дневной лимит токенов ИИ на одного пользователя (сутки UTC). */
+export const AI_DAILY_TOKEN_LIMIT = 100_000
+
+/** Максимум запросов к ИИ-чату за одну минуту на пользователя. */
+export const AI_RATE_LIMIT_PER_MINUTE = 20
+
+/** Сколько последних сообщений истории отправлять провайдеру. */
+export const AI_CHAT_HISTORY_LIMIT = 20
+
+/** Таймаут одного запроса к провайдеру ИИ. */
+export const AI_CHAT_TIMEOUT_MS = 60_000
 
 /** Максимальный размер загружаемого аватара — 2 МБ. */
 export const AVATAR_MAX_SIZE_BYTES = 2 * 1024 * 1024
