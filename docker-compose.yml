@@ -54,11 +54,21 @@ services:
     restart: unless-stopped
     ports:
       - "${APP_PORT:-3000}:3000"
+    # Российский корневой сертификат для TLS GigaChat (см. certs/README.md).
+    volumes:
+      - ./certs:/app/certs:ro
+    # Прокидываем переменные из корневого .env в контейнер: ключи ИИ (AI_PROVIDER,
+    # GIGACHAT_*, ROUTERAI_*), лимиты AI_* и переменные Supabase.
+    # Значения из блока environment ниже имеют приоритет над env_file.
+    env_file:
+      - .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-study_buddy}
       # Для локального запуска. В production задайте свой секрет (16+ символов).
       AUTH_SECRET: ${AUTH_SECRET:-dev-only-insecure-secret-change-me}
       APP_URL: ${APP_URL:-http://localhost:3000}
+      # Node читает этот файл только при старте процесса. Путь — внутри контейнера.
+      NODE_EXTRA_CA_CERTS: /app/certs/russian_trusted_root_ca.pem
     depends_on:
       db:
         condition: service_healthy
