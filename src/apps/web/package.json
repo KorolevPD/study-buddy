@@ -15,15 +15,20 @@
   },
   "dependencies": {
     "@remixicon/react": "^4.9.0",
+    "@streamdown/code": "^2.0.1",
+    "@streamdown/math": "^1.0.4",
     "@supabase/supabase-js": "^2.120.0",
     "@workspace/db": "*",
     "@workspace/lib": "*",
     "@workspace/ui": "*",
+    "katex": "^0.19.1",
     "next": "16.4.6",
     "next-themes": "^0.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hook-form": "^7.92.0"
+    "react-hook-form": "^7.92.0",
+    "rehype-harden": "^1.1.9",
+    "streamdown": "^2.8.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
