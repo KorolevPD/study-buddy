@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:ai:live": "vitest run lib/ai/provider.live.test.ts"
   },
   "dependencies": {
     "@remixicon/react": "^4.9.0",
