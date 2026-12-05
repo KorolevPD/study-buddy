@@ -67,9 +67,13 @@
 - **Кэширование:** Используем встроенный кэш Next.js (`revalidatePath`, `revalidateTag`). Redis не используем.
 
 ### 4.3. ИИ-помощник
-- **Провайдер:** OpenAI API через Vercel AI SDK.
+- **Провайдеры:** единый интерфейс `apps/web/lib/ai/provider.ts` (`AIProvider.chat`) и выбор через `AI_PROVIDER`: `gigachat` (по умолчанию) или `routerai`. UI, Server Actions и БД работают только с этим интерфейсом и не знают о конкретном провайдере. Неизвестное значение `AI_PROVIDER` приводит к `AIProviderConfigError` с перечнем допустимых значений.
+- **GigaChat** (`apps/web/lib/ai/gigachat.ts`): собственный адаптер на `fetch`. OAuth `POST /api/v2/oauth` (Basic-ключ `client_id:client_secret`, заголовок `RqUID`, scope, токен на 30 минут с кешем), затем OpenAI-совместимый `POST /v1/chat/completions` на `https://api.giga.chat`. Российский корневой сертификат подключается через `NODE_EXTRA_CA_CERTS` на уровне процесса. Если GigaChat недоступен из-за гео-блока или TLS (`403`/сетевая ошибка), он получает статус `blocked`, а основным провайдером становится RouterAI (`AI_PROVIDER=routerai`).
+- **RouterAI** (`apps/web/lib/ai/routerai.ts`): OpenAI-совместимый `POST /api/v1/chat/completions` с Bearer-ключом. Отличия провайдеров скрыты за общим интерфейсом, контракты БД не меняются.
 - **Контекст:** В промпт передается описание задания (title, description, type, deadline) и история чата.
-- **Логирование:** Каждый запрос пишется в `AILog`.
+- **Учёт токенов:** `usage` провайдера записывается в `tokensUsed`. Если провайдер не отдал usage, `apps/web/lib/ai/usage.ts` считает fallback `ceil(количество символов / 3.5)` и помечает результат флагом `estimated`.
+- **Проверка провайдеров:** unit-тесты работают на mock `fetch`; живой запрос запускается командой `cd src/apps/web && npm run test:ai:live` при наличии ключей и выводит в лог модель, `tokensUsed` и признак `estimated` без ключей. При гео-блоке GigaChat (`403`) фиксируем статус `blocked` и переключаем `AI_PROVIDER=routerai` как основной.
+- **Логирование:** Каждый запрос пишется в `AILog`. `AILog` и UI логов для админа/преподавателя отложены до отдельной задачи; в текущем срезе пишется только `AIMessage.tokensUsed`.
 - **Лимиты:** Перед вызовом API считаем сумму `tokensUsed` за текущий день для пользователя. Если лимит превышен — возвращаем ошибку.
 - **Готовое решение:** Если пользователь явно просит решение, флаг `isSolutionRequest` ставится в `true`, и запрос логируется отдельно для доступа преподавателя.
 
@@ -100,7 +104,17 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY="..."
 SUPABASE_SERVICE_ROLE_KEY="..."
 
 # AI
-OPENAI_API_KEY="..."
+AI_PROVIDER="gigachat"                # gigachat | routerai, по умолчанию gigachat
+GIGACHAT_CLIENT_ID="..."
+GIGACHAT_CLIENT_SECRET="..."
+GIGACHAT_SCOPE="GIGACHAT_API_PERS"
+GIGACHAT_MODEL="GigaChat"
+GIGACHAT_BASE_URL="https://api.giga.chat"
+GIGACHAT_OAUTH_URL="https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
+# NODE_EXTRA_CA_CERTS="./certs/russian_trusted_root_ca.pem"  # Russian Trusted Root CA
+ROUTERAI_API_KEY="..."
+ROUTERAI_MODEL="openai/gpt-4o-mini"
+ROUTERAI_BASE_URL="https://routerai.ru/api/v1"
 ```
 
 ## 6. CI/CD
