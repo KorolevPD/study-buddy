@@ -17,6 +17,11 @@ enum Role {
   STUDENT
 }
 
+enum AIMessageRole {
+  USER
+  ASSISTANT
+}
+
 model User {
   id            String   @id @default(cuid())
   email         String   @unique
@@ -31,6 +36,7 @@ model User {
 
   passwordResetTokens PasswordResetToken[]
   tasks               Task[]
+  aiChats             AIChat[]
 
   @@index([groupId])
 }
@@ -46,17 +52,58 @@ model Task {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  aiChats AIChat[]
+
   @@index([userId, startDate, endDate])
 }
 
 model PasswordResetToken {
-  id        String   @id @default(cuid())
-  tokenHash String   @unique
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+// История диалога с ИИ. Один чат на пару «пользователь + задача».
+// `taskId` nullable на будущее (чат вне карточки задачи), сейчас используется с задачей.
+model AIChat {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId    String?
+  task      Task?       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+  messages  AIMessage[]
+
+  @@unique([userId, taskId])
+  @@index([userId])
+  @@index([taskId])
+}
+
+model AIMessage {
+  id                String        @id @default(cuid())
+  chatId            String
+  chat              AIChat        @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  role              AIMessageRole
+  content           String
+  tokensUsed        Int           @default(0)
+  isSolutionRequest Boolean       @default(false)
+  createdAt         DateTime      @default(now())
+
+  @@index([chatId, createdAt])
+}
+
+// Счётчик rate limit без Redis: fixed window в Postgres.
+// Ключ — sha256(subject|action|windowStart), сырые идентификаторы не хранятся.
+model RateLimit {
+  key     String   @id
+  count   Int      @default(1)
+  resetAt DateTime
+
+  @@index([resetAt])
 }
