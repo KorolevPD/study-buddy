@@ -24,6 +24,10 @@ import { Button } from "@workspace/ui/components/button";
 
 Переменные окружения описаны в `.env.example` в корне репозитория и в `ARCHITECTURE.md` (раздел 5).
 
+### ИИ-чат
+
+Для ИИ-чата задайте `AI_PROVIDER` (`gigachat` или `routerai`), ключи `GIGACHAT_*` или `ROUTERAI_*`, а также лимиты `AI_DAILY_TOKEN_LIMIT` и `AI_RATE_LIMIT_PER_MINUTE`. Подробные шаги проверки — в корневом `README.md`, раздел «ИИ-чат: настройка и проверка».
+
 ### Вариант 1: Docker Compose (приложение + PostgreSQL)
 
 Нужен запущенный Docker Engine (Docker Desktop).
