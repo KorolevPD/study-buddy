@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { CalendarTask } from '@workspace/lib'
-import { TaskDetailsDialog } from './task-details-dialog'
+
+const { routerMock } = vi.hoisted(() => ({
+    routerMock: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() },
+}))
+
+vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
 
 vi.mock('next/image', () => ({
     default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
@@ -13,9 +18,12 @@ vi.mock('@remixicon/react', () => ({
     RiCloseLine: () => <svg aria-hidden />,
     RiDeleteBin6Line: () => <svg aria-hidden />,
     RiEditLine: () => <svg aria-hidden />,
+    RiExternalLinkLine: () => <svg aria-hidden />,
     RiSendPlane2Line: () => <svg aria-hidden />,
     RiSparkling2Line: () => <svg aria-hidden />,
 }))
+
+import { TaskDetailsDialog } from './task-details-dialog'
 
 const TASK: CalendarTask = {
     id: 't1',
@@ -59,6 +67,9 @@ function openAiPanel() {
 afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    routerMock.push.mockReset()
+    routerMock.replace.mockReset()
+    routerMock.refresh.mockReset()
 })
 
 describe('Карточка задачи и панель «Помощь ИИ»', () => {
@@ -190,7 +201,45 @@ describe('Карточка задачи и панель «Помощь ИИ»', 
         expect(panel?.className).toContain('fixed')
         expect(panel?.className).toContain('inset-0')
         expect(panel?.className).toContain('sm:static')
-        expect(panel?.className).toContain('sm:w-96')
+        expect(panel?.className).toContain('sm:min-w-[640px]')
         await screen.findByText('Пока нет сообщений')
+    })
+
+    it('должен делать карточку задачи заметно шире (sm:max-w-6xl)', () => {
+        // Дано/Когда: карточка задачи открыта на десктопе
+        renderDialog()
+
+        // Тогда: диалог ограничен 72rem (~1152 px) и не выходит за вьюпорт
+        const dialog = document.querySelector('[data-slot="dialog-content"]')
+        expect(dialog).not.toBeNull()
+        expect(dialog?.className).toContain('sm:max-w-6xl')
+        expect(dialog?.className).toContain('w-[calc(100vw-2rem)]')
+    })
+
+    it('должен распределять ширину 1/4 (инфо) : 3/4 (чат), когда чат открыт', async () => {
+        // Дано/Когда: в модальной карточке открыта панель ИИ
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(emptyHistory()))
+        renderDialog()
+        openAiPanel()
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: информация о задаче — узкая колонка (~1/4), чат — не уже 640 px
+        const info = document.querySelector('[data-slot="task-details-info"]')
+        const panel = document.getElementById('task-ai-panel')
+        expect(info?.className).toContain('sm:w-1/4')
+        expect(panel?.className).toContain('sm:min-w-[640px]')
+        expect(panel?.className).toContain('sm:flex-1')
+    })
+
+    it('должен закрывать карточку и открывать страницу задачи по кнопке «Открыть страницу»', () => {
+        // Дано: карточка задачи открыта
+        const { onClose } = renderDialog()
+
+        // Когда: пользователь нажимает «Открыть страницу»
+        fireEvent.click(screen.getByRole('button', { name: 'Открыть страницу' }))
+
+        // Тогда: карточка закрывается и происходит переход на /tasks/{id}
+        expect(onClose).toHaveBeenCalledTimes(1)
+        expect(routerMock.push).toHaveBeenCalledWith(`/tasks/${TASK.id}`)
     })
 })

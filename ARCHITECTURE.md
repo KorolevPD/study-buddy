@@ -58,7 +58,7 @@
 - **Auth:** собственная реализация на Prisma: поле `User.passwordHash` (scrypt из `node:crypto`), Server Actions в `apps/web/actions/`. Supabase Auth не используется — решение зафиксировано в Issue #3.
 - **Сессия:** подписанная HMAC-SHA256 cookie (`httpOnly`, `SameSite=Lax`, 7 дней). Данные пользователя всегда перечитываются из БД.
 - **Защита роутов:** `apps/web/proxy.ts` (в Next.js 16 файл `middleware.ts` переименован в `proxy.ts`) выполняет оптимистичную проверку сессии и роли; окончательная проверка — на страницах и внутри Server Actions.
-- **Роли:** матрица доступа в `@workspace/lib` (`ROUTE_ACCESS_RULES`): `/admin` — только `ADMIN`; `/teacher` — `TEACHER` и `ADMIN`; `/dashboard` и `/profile` — любая авторизованная роль.
+- **Роли:** матрица доступа в `@workspace/lib` (`ROUTE_ACCESS_RULES`): `/admin` — только `ADMIN`; `/teacher` — `TEACHER` и `ADMIN`; `/dashboard`, `/calendar`, `/tasks` и `/profile` — любая авторизованная роль.
 - **Сброс пароля:** одноразовый токен в БД (хранится sha-256 хеш, TTL 1 час). Отправка письма пока не подключена: в dev ссылка логируется и показывается на странице, в production требуется провайдер писем — отдельная задача.
 
 ### 4.2. Работа с данными

@@ -36,6 +36,12 @@ interface AIChatPanelProps {
     taskTitle: string
     description: string | null
     onClose: () => void
+    /**
+     * `modal` — панель внутри модальной карточки: на мобильном поверх экрана,
+     * на десктопе — правая колонка (не уже 640 px).
+     * `page` — панель на полноценной странице задания: заполняет свою колонку.
+     */
+    layout?: 'modal' | 'page'
 }
 
 /**
@@ -44,7 +50,13 @@ interface AIChatPanelProps {
  * На мобильном занимает весь экран, на десктопе — колонку справа.
  * История перечитывается при каждом открытии, ответ приходит SSE-потоком.
  */
-export function AIChatPanel({ taskId, taskTitle, description, onClose }: AIChatPanelProps) {
+export function AIChatPanel({
+    taskId,
+    taskTitle,
+    description,
+    onClose,
+    layout = 'modal',
+}: AIChatPanelProps) {
     const [draft, setDraft] = useState('')
     const inputRef = useRef<HTMLTextAreaElement>(null)
     const {
@@ -76,10 +88,16 @@ export function AIChatPanel({ taskId, taskTitle, description, onClose }: AIChatP
             id={AI_CHAT_PANEL_ID}
             aria-label="Панель ИИ-помощника"
             className={cn(
-                // Мобильный: на весь экран поверх карточки.
-                'fixed inset-0 z-50 flex flex-col bg-background',
-                // Десктоп: колонка справа внутри диалога.
-                'sm:static sm:inset-auto sm:z-auto sm:max-h-[70vh] sm:w-96 sm:shrink-0 sm:rounded-2xl sm:bg-card sm:ring-1 sm:ring-foreground/10'
+                'flex flex-col',
+                layout === 'page'
+                    ? // Полная страница: колонка заполняет отведённую область.
+                      'h-full min-h-0 w-full rounded-2xl bg-card ring-1 ring-foreground/10'
+                    : [
+                          // Мобильный: на весь экран поверх карточки.
+                          'fixed inset-0 z-50 bg-background',
+                          // Десктоп: колонка справа внутри диалога, не уже 640 px.
+                          'sm:static sm:inset-auto sm:z-auto sm:h-full sm:min-h-0 sm:flex-1 sm:min-w-[640px] sm:shrink-0 sm:rounded-2xl sm:bg-card sm:ring-1 sm:ring-foreground/10',
+                      ]
             )}
         >
             <header className="flex items-start gap-3 border-b p-4">
