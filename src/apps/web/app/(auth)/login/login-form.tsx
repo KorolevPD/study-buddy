@@ -104,13 +104,6 @@ export function LoginForm({ next }: LoginFormProps) {
             <Button type="submit" className="w-full" disabled={isSubmitting}>
                 Войти
             </Button>
-
-            <p className="text-center text-sm text-muted-foreground">
-                Нет аккаунта?{' '}
-                <Link href="/register" className="text-foreground underline underline-offset-4">
-                    Зарегистрироваться
-                </Link>
-            </p>
         </form>
     )
 }

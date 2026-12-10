@@ -123,6 +123,61 @@
     --font-heading: var(--font-heading);
 }
 
+/*
+ * Анимации страницы авторизации (Issue #32).
+ * Отключаются через `motion-reduce:animate-none` при `prefers-reduced-motion: reduce`.
+ */
+@theme {
+    --animate-auth-card-in: auth-card-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    --animate-auth-float: auth-float 6s ease-in-out infinite;
+    --animate-auth-spark: auth-spark 3.2s ease-in-out infinite;
+    --animate-auth-panel-in: auth-panel-in 0.28s ease-out both;
+}
+
+@keyframes auth-card-in {
+    from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes auth-float {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-12px);
+    }
+}
+
+@keyframes auth-spark {
+    0%,
+    100% {
+        opacity: 0;
+        transform: scale(0.6);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes auth-panel-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { registerSchema, type RegisterInput } from '@workspace/lib'
@@ -69,6 +68,8 @@ export function RegisterForm() {
                     <Input
                         id="name"
                         autoComplete="name"
+                        required
+                        aria-required="true"
                         aria-invalid={Boolean(errors.name)}
                         {...register('name')}
                     />
@@ -104,13 +105,6 @@ export function RegisterForm() {
             <Button type="submit" className="w-full" disabled={isSubmitting}>
                 Зарегистрироваться
             </Button>
-
-            <p className="text-center text-sm text-muted-foreground">
-                Уже есть аккаунт?{' '}
-                <Link href="/login" className="text-foreground underline underline-offset-4">
-                    Войти
-                </Link>
-            </p>
         </form>
     )
 }
