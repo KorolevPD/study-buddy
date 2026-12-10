@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { formatDateRangeLabel, type CalendarTask } from '@workspace/lib'
 import {
     RiDeleteBin6Line,
     RiEditLine,
+    RiExternalLinkLine,
     RiSparkling2Line,
 } from '@remixicon/react'
 import { Button } from '@workspace/ui/components/button'
@@ -28,6 +30,7 @@ interface TaskDetailsDialogProps {
 
 /** Карточка задачи: вертикальное описание, период, кнопки действий и панель ИИ. */
 export function TaskDetailsDialog({ task, onClose, onEdit, onDelete }: TaskDetailsDialogProps) {
+    const router = useRouter()
     const [isChatOpen, setIsChatOpen] = useState(false)
     const aiButtonRef = useRef<HTMLButtonElement>(null)
     const wasChatOpenRef = useRef(false)
@@ -47,9 +50,31 @@ export function TaskDetailsDialog({ task, onClose, onEdit, onDelete }: TaskDetai
                 if (!nextOpen) onClose()
             }}
         >
-            <DialogContent className={cn('sm:max-w-lg', isChatOpen && 'sm:max-w-4xl')}>
-                <div className="flex flex-col gap-4 sm:flex-row">
-                    <div className="flex flex-1 flex-col gap-4">
+            <DialogContent
+                className={cn(
+                    // Карточка заметно шире прежней: до 72rem (~1152 px), но в пределах вьюпорта.
+                    'sm:max-w-6xl',
+                    // При открытом чате фиксируем высоту, чтобы колонки тянулись по области.
+                    isChatOpen && 'sm:h-[85vh] sm:overflow-hidden'
+                )}
+            >
+                <div
+                    className={cn(
+                        'flex flex-col gap-4',
+                        isChatOpen && 'sm:h-full sm:flex-row sm:items-stretch'
+                    )}
+                >
+                    <div
+                        data-slot="task-details-info"
+                        className={cn(
+                            'flex flex-col gap-4',
+                            // Открыт чат: информация о задаче — около 1/4 ширины.
+                            // Чат закрыт: информация занимает всю карточку.
+                            isChatOpen
+                                ? 'sm:w-1/4 sm:flex-none sm:overflow-y-auto sm:pe-1'
+                                : 'sm:flex-1'
+                        )}
+                    >
                         <DialogHeader>
                             <DialogTitle className="break-words text-xl">{task.title}</DialogTitle>
                             <DialogDescription>
@@ -89,6 +114,18 @@ export function TaskDetailsDialog({ task, onClose, onEdit, onDelete }: TaskDetai
                             >
                                 <RiEditLine aria-hidden="true" />
                                 Редактировать
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => {
+                                    setIsChatOpen(false)
+                                    onClose()
+                                    router.push(`/tasks/${task.id}`)
+                                }}
+                            >
+                                <RiExternalLinkLine aria-hidden="true" />
+                                Открыть страницу
                             </Button>
                         </div>
 

@@ -41,3 +41,19 @@ export async function listTasksForUser(
 
     return tasks.map(toCalendarTask)
 }
+
+/**
+ * Задача по `id` с обязательной проверкой владельца.
+ * Чужая или несуществующая задача не возвращается (`null`), поэтому
+ * вызывающий код не раскрывает данные чужих задач.
+ */
+export async function getTaskForUser(
+    userId: string,
+    taskId: string
+): Promise<CalendarTask | null> {
+    const task = await prisma.task.findFirst({
+        where: { id: taskId, userId },
+    })
+
+    return task ? toCalendarTask(task) : null
+}

@@ -82,6 +82,7 @@ describe('proxy: защита роутов', () => {
             // Когда/Тогда: личные разделы открыты
             expect(proxy(makeRequest('/dashboard', token)).status).toBe(200)
             expect(proxy(makeRequest('/calendar', token)).status).toBe(200)
+            expect(proxy(makeRequest('/tasks/t1', token)).status).toBe(200)
             expect(proxy(makeRequest('/profile', token)).status).toBe(200)
         }
     })

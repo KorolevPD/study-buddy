@@ -23,11 +23,13 @@ describe('Матрица доступа к разделам', () => {
         expect(canAccessPath('HEADMAN', '/teacher')).toBe(false)
     })
 
-    it('должен открывать /dashboard и /profile любой авторизованной роли', () => {
+    it('должен открывать /dashboard, /calendar, /tasks и /profile любой авторизованной роли', () => {
         // Дано: все роли
-        // Когда/Тогда: каждому разрешён личный раздел
+        // Когда/Тогда: каждому разрешён личный раздел и страница задания
         for (const role of ['ADMIN', 'TEACHER', 'HEADMAN', 'STUDENT'] as Role[]) {
             expect(canAccessPath(role, '/dashboard')).toBe(true)
+            expect(canAccessPath(role, '/calendar')).toBe(true)
+            expect(canAccessPath(role, '/tasks/t1')).toBe(true)
             expect(canAccessPath(role, '/profile')).toBe(true)
         }
     })
