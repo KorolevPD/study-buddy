@@ -104,7 +104,7 @@ describe('Единая страница авторизации /', () => {
         ).toHaveAttribute('aria-selected', 'true')
         expect(await screen.findByLabelText('Имя')).toBeRequired()
         expect(
-            screen.getByRole('heading', { name: 'Регистрация' })
+            screen.getByRole('heading', { name: 'Рады знакомству!' })
         ).toBeInTheDocument()
         expect(screen.getByLabelText('Email')).toBeInTheDocument()
         expect(screen.getByLabelText('Пароль')).toBeInTheDocument()
@@ -125,7 +125,7 @@ describe('Единая страница авторизации /', () => {
         await waitFor(() =>
             expect(screen.queryByLabelText('Имя')).not.toBeInTheDocument()
         )
-        expect(screen.getByRole('heading', { name: 'Вход' })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: 'С возвращением!' })).toBeInTheDocument()
     })
 
     it('должен открывать вкладку регистрации по параметру mode=register', async () => {

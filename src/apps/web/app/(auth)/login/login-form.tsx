@@ -52,7 +52,7 @@ export function LoginForm({ next }: LoginFormProps) {
     return (
         <form className="flex flex-col gap-5" onSubmit={handleSubmit(onSubmit)} noValidate>
             <div className="flex flex-col gap-2">
-                <h1 className="font-heading text-2xl font-semibold">Вход</h1>
+                <h2 className="font-heading text-2xl font-semibold">С возвращением!</h2>
                 <p className="text-sm text-muted-foreground">
                     Войдите, чтобы открыть календарь заданий.
                 </p>
@@ -101,7 +101,11 @@ export function LoginForm({ next }: LoginFormProps) {
                 </Field>
             </FieldGroup>
 
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
+            <Button
+                type="submit"
+                className="w-full font-semibold text-[color-mix(in_oklch,var(--primary-foreground),black_15%)]"
+                disabled={isSubmitting}
+            >
                 Войти
             </Button>
         </form>

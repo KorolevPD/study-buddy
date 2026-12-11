@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
     Tabs,
     TabsContent,
@@ -17,6 +17,42 @@ interface AuthTabsProps {
     next: string
     /** Вкладка, открытая по умолчанию. */
     initialMode?: AuthMode
+}
+
+/**
+ * Плавно меняет высоту вокруг активной панели, чтобы смена вкладки
+ * не вызывала резкого скачка макета. Работает поверх ResizeObserver;
+ * без него (например, в jsdom) панель просто занимает высоту по контенту.
+ */
+function AnimatedTabPanels({ children }: { children: ReactNode }) {
+    const innerRef = useRef<HTMLDivElement>(null)
+    const [height, setHeight] = useState<number>()
+
+    useEffect(() => {
+        const node = innerRef.current
+        if (!node) return
+
+        const measure = () => {
+            const next = node.getBoundingClientRect().height
+            if (next > 0) setHeight(next)
+        }
+
+        measure()
+
+        if (typeof ResizeObserver === 'undefined') return
+        const observer = new ResizeObserver(measure)
+        observer.observe(node)
+        return () => observer.disconnect()
+    }, [])
+
+    return (
+        <div
+            className="relative overflow-hidden transition-[height] duration-300 ease-out motion-reduce:transition-none"
+            style={height ? { height } : undefined}
+        >
+            <div ref={innerRef}>{children}</div>
+        </div>
+    )
 }
 
 /**
@@ -47,13 +83,21 @@ export function AuthTabs({ next, initialMode = 'login' }: AuthTabsProps) {
                 </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="login" className="animate-auth-panel-in motion-reduce:animate-none">
-                <LoginForm next={next} />
-            </TabsContent>
+            <AnimatedTabPanels>
+                <TabsContent
+                    value="login"
+                    className="animate-auth-panel-in motion-reduce:animate-none"
+                >
+                    <LoginForm next={next} />
+                </TabsContent>
 
-            <TabsContent value="register" className="animate-auth-panel-in motion-reduce:animate-none">
-                <RegisterForm />
-            </TabsContent>
+                <TabsContent
+                    value="register"
+                    className="animate-auth-panel-in motion-reduce:animate-none"
+                >
+                    <RegisterForm />
+                </TabsContent>
+            </AnimatedTabPanels>
         </Tabs>
     )
 }

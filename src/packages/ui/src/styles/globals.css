@@ -131,7 +131,7 @@
     --animate-auth-card-in: auth-card-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
     --animate-auth-float: auth-float 6s ease-in-out infinite;
     --animate-auth-spark: auth-spark 3.2s ease-in-out infinite;
-    --animate-auth-panel-in: auth-panel-in 0.28s ease-out both;
+    --animate-auth-panel-in: auth-panel-in 0.3s ease-out both;
 }
 
 @keyframes auth-card-in {
