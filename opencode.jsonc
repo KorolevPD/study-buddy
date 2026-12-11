@@ -7,5 +7,16 @@
         "build": {
             "disable": true
         }
+    },
+    "mcp": {
+        "shadcn": {
+            "type": "local",
+            "command": [
+                "npx",
+                "shadcn@latest",
+                "mcp"
+            ],
+            "enabled": true
+        }
     }
 }
