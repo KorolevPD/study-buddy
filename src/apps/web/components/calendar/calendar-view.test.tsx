@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const {
     getTasksAction,
@@ -7,13 +7,17 @@ const {
     updateTaskAction,
     updateTaskPeriodAction,
     deleteTaskAction,
+    routerMock,
 } = vi.hoisted(() => ({
     getTasksAction: vi.fn(),
     createTaskAction: vi.fn(),
     updateTaskAction: vi.fn(),
     updateTaskPeriodAction: vi.fn(),
     deleteTaskAction: vi.fn(),
+    routerMock: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() },
 }))
+
+vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
 
 vi.mock('@/actions/task', () => ({
     getTasksAction,
@@ -25,20 +29,49 @@ vi.mock('@/actions/task', () => ({
 
 import { CalendarView } from './calendar-view'
 
-function renderView() {
-    render(
+const SINGLE_TASK = {
+    id: 't1',
+    title: 'Одна задача',
+    description: null,
+    startDate: '2026-12-04',
+    endDate: '2026-12-04',
+}
+
+function renderView(overrides: Partial<{ initialTasks: typeof SINGLE_TASK[] }> = {}) {
+    return render(
         <CalendarView
             initialYear={2026}
             initialMonth={11}
             todayIso="2026-12-04"
-            initialTasks={[]}
+            initialTasks={overrides.initialTasks ?? []}
         />
+    )
+}
+
+/** Подменяет media query, чтобы проверить мобильное поведение. */
+function stubViewport(isDesktop: boolean) {
+    vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockImplementation((query: string) => ({
+            matches: isDesktop,
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        }))
     )
 }
 
 beforeEach(() => {
     vi.clearAllMocks()
     getTasksAction.mockResolvedValue({ ok: true, tasks: [] })
+})
+
+afterEach(() => {
+    vi.unstubAllGlobals()
 })
 
 describe('Навигация по календарю', () => {
@@ -143,8 +176,79 @@ describe('Диалог создания задачи', () => {
         })
         fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 
-        // Тогда: плашка сразу появилась в календаре
+        // Тогда: карточка сразу появилась в календаре
         expect(await screen.findByTitle('Новая задача')).toBeInTheDocument()
+    })
+})
+
+describe('Модальное окно дня', () => {
+    it('должен открывать окно дня по клику на ячейку', () => {
+        // Дано: открыт календарь
+        const { container } = renderView({ initialTasks: [SINGLE_TASK] })
+
+        // Когда: пользователь кликает по ячейке 4 декабря
+        fireEvent.click(container.querySelector('[data-day="2026-12-04"]') as HTMLElement)
+
+        // Тогда: открыто окно дня со списком задач
+        const dialog = document.querySelector('[data-day-dialog]') as HTMLElement
+        expect(dialog).not.toBeNull()
+        expect(within(dialog).getByRole('heading', { name: '4 декабря 2026' })).toBeInTheDocument()
+        expect(
+            within(dialog).getByRole('button', { name: 'Одна задача' })
+        ).toBeInTheDocument()
+    })
+
+    it('должен открывать окно дня с выбранной задачей по клику на карточку', () => {
+        // Дано: у пользователя есть задача на 4 декабря
+        renderView({ initialTasks: [SINGLE_TASK] })
+
+        // Когда: пользователь кликает по карточке задачи
+        fireEvent.click(screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' }))
+
+        // Тогда: окно дня сразу показывает детали этой задачи
+        const dialog = document.querySelector('[data-day-dialog]') as HTMLElement
+        expect(dialog).not.toBeNull()
+        expect(
+            within(dialog).getByRole('heading', { name: 'Одна задача' })
+        ).toBeInTheDocument()
+    })
+
+    it('должен обновлять список задач выбранного дня при выборе другой даты', async () => {
+        // Дано: мобильный экран и задача на 10 декабря
+        stubViewport(false)
+        const task = { ...SINGLE_TASK, id: 't2', title: 'Задача на десятое', startDate: '2026-12-10', endDate: '2026-12-10' }
+        const { container } = renderView({ initialTasks: [task] })
+        await waitFor(() =>
+            expect(document.querySelector('[data-calendar-mode]')).toHaveAttribute(
+                'data-calendar-mode',
+                'mobile'
+            )
+        )
+        const list = screen.getByRole('region', { name: 'Задачи выбранного дня' })
+
+        // Когда: пользователь выбирает 10 декабря
+        fireEvent.click(container.querySelector('[data-day="2026-12-10"]') as HTMLElement)
+
+        // Тогда: в мобильном списке появилась задача этого дня
+        expect(within(list).getByRole('button', { name: /Задача на десятое/ })).toBeInTheDocument()
+    })
+
+    it('не должен открывать модальное окно при выборе дня на мобильном', async () => {
+        // Дано: экран уже уже 768px (мобильный)
+        stubViewport(false)
+        const { container } = renderView({ initialTasks: [SINGLE_TASK] })
+        await waitFor(() =>
+            expect(document.querySelector('[data-calendar-mode]')).toHaveAttribute(
+                'data-calendar-mode',
+                'mobile'
+            )
+        )
+
+        // Когда: пользователь тапает по ячейке дня
+        fireEvent.click(container.querySelector('[data-day="2026-12-04"]') as HTMLElement)
+
+        // Тогда: модальное окно дня не открывается
+        expect(document.querySelector('[data-day-dialog]')).toBeNull()
     })
 })
 
@@ -165,14 +269,7 @@ describe('Перетаскивание задачи на календаре', ()
         const rectSpy = vi
             .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
             .mockReturnValue({ width: 700, left: 0 } as DOMRect)
-        render(
-            <CalendarView
-                initialYear={2026}
-                initialMonth={11}
-                todayIso="2026-12-04"
-                initialTasks={[task]}
-            />
-        )
+        renderView({ initialTasks: [task] })
 
         // Когда: студент перетаскивает задачу на 2 дня вправо
         const chip = screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' })

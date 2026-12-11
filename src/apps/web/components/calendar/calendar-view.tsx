@@ -1,22 +1,31 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import {
+    formatDateLabel,
     formatMonthTitle,
     getMonthGrid,
     getMonthOfIsoDate,
+    getTaskPriority,
     type CalendarTask,
+    type TaskPriorityColor,
 } from '@workspace/lib'
+import { RiAddLine } from '@remixicon/react'
 import { Alert, AlertAction, AlertDescription } from '@workspace/ui/components/alert'
 import { Button } from '@workspace/ui/components/button'
+import { cn } from '@workspace/ui/lib/utils'
 import { getTasksAction, updateTaskPeriodAction } from '@/actions/task'
+import { useIsDesktop } from '@/lib/use-media-query'
 import { CalendarGrid, type TaskResizeEdge } from './calendar-grid'
 import {
+    getTasksForDay,
     moveTaskDates,
     resizeTaskEndDate,
     resizeTaskStartDate,
     type TaskDateRange,
 } from './calendar-layout'
+import { DayDialog } from './day-dialog'
 import { DeleteTaskDialog } from './task-delete-dialog'
 import { TaskDetailsDialog } from './task-details-dialog'
 import { TaskFormDialog } from './task-form-dialog'
@@ -27,6 +36,15 @@ type FormState =
     | { mode: 'create'; date: string }
     | { mode: 'edit'; task: CalendarTask }
 
+type DayDialogState = { date: string; taskId?: string }
+
+/** Цвет точки-индикатора в мобильном списке. */
+const DOT_TONE: Record<TaskPriorityColor, string> = {
+    red: 'bg-destructive',
+    yellow: 'bg-chart-1',
+    green: 'bg-primary',
+}
+
 interface CalendarViewProps {
     initialYear: number
     /** 0–11. */
@@ -36,7 +54,7 @@ interface CalendarViewProps {
     initialError?: string
 }
 
-/** Клиентская часть календаря: навигация по месяцам, задачи, диалоги. */
+/** Клиентская часть календаря: навигация по месяцам, задачи, окно дня. */
 export function CalendarView({
     initialYear,
     initialMonth,
@@ -44,11 +62,16 @@ export function CalendarView({
     initialTasks,
     initialError,
 }: CalendarViewProps) {
+    const router = useRouter()
+    const isDesktop = useIsDesktop()
+
     const [view, setView] = useState({ year: initialYear, month: initialMonth })
     const [tasks, setTasks] = useState<CalendarTask[]>(initialTasks)
     const [status, setStatus] = useState<LoadStatus>(initialError ? 'error' : 'idle')
     const [errorMessage, setErrorMessage] = useState<string | undefined>(initialError)
+    const [selectedDate, setSelectedDate] = useState(todayIso)
     const [formState, setFormState] = useState<FormState | null>(null)
+    const [dayDialog, setDayDialog] = useState<DayDialogState | null>(null)
     const [detailsTask, setDetailsTask] = useState<CalendarTask | null>(null)
     const [deleteTask, setDeleteTask] = useState<CalendarTask | null>(null)
 
@@ -87,6 +110,7 @@ export function CalendarView({
         const today = getMonthOfIsoDate(todayIso)
         const next = { year: today.year, month: today.monthIndex }
         setView(next)
+        setSelectedDate(todayIso)
         void loadMonth(next.year, next.month)
     }
 
@@ -139,8 +163,38 @@ export function CalendarView({
         void persistDates(task, dates)
     }
 
+    const selectedDayTasks = getTasksForDay(tasks, selectedDate)
+
+    function handleDayClick(iso: string) {
+        setSelectedDate(iso)
+        if (isDesktop) setDayDialog({ date: iso })
+    }
+
+    function handleTaskClick(task: CalendarTask, iso: string) {
+        setSelectedDate(iso)
+        if (isDesktop) {
+            setDayDialog({ date: iso, taskId: task.id })
+        } else {
+            setDetailsTask(task)
+        }
+    }
+
+    function handleOpenTaskPage(task: CalendarTask) {
+        setDayDialog(null)
+        router.push(`/tasks/${task.id}`)
+    }
+
+    function handleDeleteFromDay(task: CalendarTask) {
+        setDayDialog(null)
+        setDeleteTask(task)
+    }
+
     return (
-        <section className="flex flex-col gap-4" aria-busy={status === 'loading'}>
+        <section
+            className="flex flex-col gap-4"
+            aria-busy={status === 'loading'}
+            data-calendar-mode={isDesktop ? 'desktop' : 'mobile'}
+        >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2">
                     <Button
@@ -203,12 +257,82 @@ export function CalendarView({
                     month={view.month}
                     todayIso={todayIso}
                     tasks={tasks}
+                    selectedDate={selectedDate}
+                    onDayClick={handleDayClick}
+                    onTaskClick={handleTaskClick}
                     onAddTask={(iso) => setFormState({ mode: 'create', date: iso })}
-                    onOpenTask={(task) => setDetailsTask(task)}
                     onMoveTask={handleMoveTask}
                     onResizeTask={handleResizeTask}
                 />
             </div>
+
+            {/* Мобильный: список задач выбранного дня под календарём. */}
+            <section
+                aria-label="Задачи выбранного дня"
+                className="flex flex-col gap-3 md:hidden"
+            >
+                <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-heading text-base font-semibold">
+                        {formatDateLabel(selectedDate)}
+                    </h3>
+                    <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setFormState({ mode: 'create', date: selectedDate })}
+                    >
+                        <RiAddLine aria-hidden="true" />
+                        Добавить задачу
+                    </Button>
+                </div>
+
+                {selectedDayTasks.length === 0 ? (
+                    <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                        На этот день задач нет
+                    </p>
+                ) : (
+                    <ul className="flex flex-col divide-y rounded-xl border">
+                        {selectedDayTasks.map((task) => {
+                            const { color } = getTaskPriority(
+                                task.startDate,
+                                task.endDate,
+                                todayIso
+                            )
+                            return (
+                                <li key={task.id}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDetailsTask(task)}
+                                        className="flex w-full items-center gap-2 px-3 py-3 text-left text-sm hover:bg-muted"
+                                    >
+                                        <span
+                                            aria-hidden="true"
+                                            className={cn(
+                                                'size-2 shrink-0 rounded-full',
+                                                DOT_TONE[color]
+                                            )}
+                                        />
+                                        <span className="truncate">{task.title}</span>
+                                    </button>
+                                </li>
+                            )
+                        })}
+                    </ul>
+                )}
+            </section>
+
+            {dayDialog ? (
+                <DayDialog
+                    key={dayDialog.date}
+                    dateIso={dayDialog.date}
+                    tasks={getTasksForDay(tasks, dayDialog.date)}
+                    todayIso={todayIso}
+                    initialTaskId={dayDialog.taskId}
+                    onClose={() => setDayDialog(null)}
+                    onSaved={applyTask}
+                    onDelete={handleDeleteFromDay}
+                    onOpenPage={handleOpenTaskPage}
+                />
+            ) : null}
 
             {formState ? (
                 <TaskFormDialog

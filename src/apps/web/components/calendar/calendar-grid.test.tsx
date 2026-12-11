@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import type { CalendarTask } from '@workspace/lib'
+import { getMonthGrid, type CalendarTask } from '@workspace/lib'
 import { CalendarGrid } from './calendar-grid'
 import {
-    layoutWeek,
+    formatTaskCount,
+    getTasksForDay,
     moveTaskDates,
     resizeTaskEndDate,
     resizeTaskStartDate,
@@ -25,6 +26,11 @@ const LONG_TASK: CalendarTask = {
     endDate: '2027-01-03',
 }
 
+/** Задача на один день с заданным id и названием. */
+function dayTask(id: string, title: string, iso: string): CalendarTask {
+    return { id, title, description: null, startDate: iso, endDate: iso }
+}
+
 function renderGrid(
     tasks: CalendarTask[] = [],
     handlers: {
@@ -32,60 +38,62 @@ function renderGrid(
         onResizeTask?: (task: CalendarTask, edge: 'start' | 'end', date: string) => void
     } = {}
 ) {
+    const onDayClick = vi.fn()
+    const onTaskClick = vi.fn()
     const onAddTask = vi.fn()
-    const onOpenTask = vi.fn()
-    render(
+    const { container } = render(
         <CalendarGrid
             year={2026}
             month={11}
             todayIso="2026-12-04"
             tasks={tasks}
+            onDayClick={onDayClick}
+            onTaskClick={onTaskClick}
             onAddTask={onAddTask}
-            onOpenTask={onOpenTask}
             onMoveTask={handlers.onMoveTask}
             onResizeTask={handlers.onResizeTask}
         />
     )
-    return { onAddTask, onOpenTask }
+    return { onDayClick, onTaskClick, onAddTask, container }
 }
 
-describe('Раскладка задач по неделям', () => {
-    it('должен обрезать задачу по краям недели', () => {
-        // Дано: задача с 25 декабря по 1 января, неделя 28 декабря — 3 января
-        const week = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']
-        const task: CalendarTask = {
-            id: 't3',
-            title: 'Через неделю',
-            description: null,
-            startDate: '2026-12-25',
-            endDate: '2027-01-01',
-        }
+describe('Задачи в ячейке дня', () => {
+    it('должен находить задачи, пересекающиеся с выбранным днём', () => {
+        // Дано: одна задача до дня, одна в сам день, одна после
+        const tasks: CalendarTask[] = [
+            { ...dayTask('a', 'До', '2026-12-01'), endDate: '2026-12-03' },
+            dayTask('b', 'В день', '2026-12-04'),
+            { ...dayTask('c', 'После', '2026-12-05'), endDate: '2026-12-07' },
+        ]
 
-        // Когда: задача раскладывается по неделе
-        const { segments } = layoutWeek(week, [task])
+        // Когда: для дня 4 декабря выбираются задачи
+        const result = getTasksForDay(tasks, '2026-12-04')
 
-        // Тогда: она начинается с понедельника и обрезана справа
-        expect(segments).toHaveLength(1)
-        expect(segments[0]).toMatchObject({
-            startCol: 0,
-            endCol: 4,
-            continuesBefore: true,
-            continuesAfter: false,
-        })
+        // Тогда: попадает только задача, чей период включает этот день
+        expect(result.map((task) => task.id)).toEqual(['b'])
     })
 
-    it('должен раскладывать пересекающиеся задачи по разным дорожкам', () => {
-        // Дано: две задачи пересекаются по дням
-        const week = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']
-        const first: CalendarTask = { ...SINGLE_TASK, startDate: '2026-12-29', endDate: '2026-12-31' }
-        const second: CalendarTask = { ...LONG_TASK, startDate: '2026-12-30', endDate: '2027-01-01' }
+    it('должен включать многодневную задачу в каждый её день', () => {
+        // Дано: задача со 2 по 4 декабря
+        const task: CalendarTask = {
+            ...dayTask('m', 'Диапазон', '2026-12-02'),
+            endDate: '2026-12-04',
+        }
 
-        // Когда: задачи раскладываются
-        const { segments, laneCount } = layoutWeek(week, [first, second])
+        // Когда/Тогда: задача находится в каждом дне периода
+        expect(getTasksForDay([task], '2026-12-02')).toHaveLength(1)
+        expect(getTasksForDay([task], '2026-12-03')).toHaveLength(1)
+        expect(getTasksForDay([task], '2026-12-04')).toHaveLength(1)
+        expect(getTasksForDay([task], '2026-12-05')).toHaveLength(0)
+    })
 
-        // Тогда: у них разные дорожки
-        expect(laneCount).toBe(2)
-        expect(segments.map((segment) => segment.lane)).toEqual([0, 1])
+    it('должен склонять подпись счётчика задач', () => {
+        // Дано/Когда: разные количества задач
+        // Тогда: слово «задача» согласовано с числом
+        expect(formatTaskCount(1)).toBe('1 задача')
+        expect(formatTaskCount(4)).toBe('4 задачи')
+        expect(formatTaskCount(5)).toBe('5 задач')
+        expect(formatTaskCount(21)).toBe('21 задача')
     })
 })
 
@@ -107,8 +115,9 @@ describe('Сетка календаря', () => {
                 month={11}
                 todayIso="2026-12-04"
                 tasks={[]}
+                onDayClick={vi.fn()}
+                onTaskClick={vi.fn()}
                 onAddTask={vi.fn()}
-                onOpenTask={vi.fn()}
             />
         )
 
@@ -126,59 +135,87 @@ describe('Сетка календаря', () => {
                 month={11}
                 todayIso="2026-12-04"
                 tasks={[]}
+                onDayClick={vi.fn()}
+                onTaskClick={vi.fn()}
                 onAddTask={vi.fn()}
-                onOpenTask={vi.fn()}
             />
         )
 
-        // Тогда: 30 ноября и 1–10 января помечены как чужие
+        // Тогда: дни соседних месяцев помечены как чужие
         expect(container.querySelectorAll('[data-outside-month="true"]')).toHaveLength(11)
     })
 
-    it('должен показывать задачу одного дня отдельной плашкой', () => {
+    it('должен показывать задачу одного дня компактной карточкой', () => {
         // Дано/Когда: у пользователя есть задача на 4 декабря
         renderGrid([SINGLE_TASK])
 
-        // Тогда: плашка одна и содержит полное название для наведения
+        // Тогда: карточка одна и содержит полное название для наведения
         const chips = screen.getAllByTitle('Одна задача')
         expect(chips).toHaveLength(1)
         expect(chips[0]).toHaveClass('truncate')
     })
 
-    it('должен показывать задачу на несколько дней непрерывной плашкой', () => {
-        // Дано/Когда: задача с 30 декабря по 3 января
-        renderGrid([LONG_TASK])
+    it('должен показывать многодневную задачу в каждом её дне', () => {
+        // Дано: задача с 30 декабря по 3 января
+        const { weeks } = getMonthGrid(2026, 11)
+        const expectedDays = weeks
+            .flat()
+            .filter((iso) => iso >= LONG_TASK.startDate && iso <= LONG_TASK.endDate).length
 
-        // Тогда: в неделе она нарисована одним отрезком через границу месяца
-        const chips = screen.getAllByTitle(LONG_TASK.title)
-        expect(chips).toHaveLength(1)
-        expect(chips[0]).toHaveClass('truncate')
+        // Когда: календарь отрисован
+        const { container } = render(
+            <CalendarGrid
+                year={2026}
+                month={11}
+                todayIso="2026-12-04"
+                tasks={[LONG_TASK]}
+                onDayClick={vi.fn()}
+                onTaskClick={vi.fn()}
+                onAddTask={vi.fn()}
+            />
+        )
+
+        // Тогда: карточка встречается ровно в каждом дне периода
+        expect(container.querySelectorAll('[data-task-id="t2"]')).toHaveLength(expectedDays)
     })
 
-    it('должен вызывать создание задачи при нажатии «+»', () => {
+    it('должен вызывать создание задачи при нажатии «+» без открытия дня', () => {
         // Дано: открыт календарь
-        const { onAddTask } = renderGrid()
+        const { onAddTask, onDayClick } = renderGrid()
 
         // Когда: пользователь нажимает «+» в ячейке 4 декабря
         fireEvent.click(screen.getByRole('button', { name: 'Добавить задачу 2026-12-04' }))
 
-        // Тогда: передаётся дата выбранного дня
+        // Тогда: передаётся дата выбранного дня, окно дня не открывается
         expect(onAddTask).toHaveBeenCalledWith('2026-12-04')
+        expect(onDayClick).not.toHaveBeenCalled()
     })
 
-    it('должен открывать карточку задачи по клику на плашку', () => {
-        // Дано: есть задача
-        const { onOpenTask } = renderGrid([SINGLE_TASK])
+    it('должен открывать день по клику на ячейку', () => {
+        // Дано: открыт календарь
+        const { onDayClick, container } = renderGrid()
 
-        // Когда: пользователь кликает по плашке
+        // Когда: пользователь кликает по ячейке 4 декабря
+        fireEvent.click(container.querySelector('[data-day="2026-12-04"]') as HTMLElement)
+
+        // Тогда: открывается окно выбранного дня
+        expect(onDayClick).toHaveBeenCalledWith('2026-12-04')
+    })
+
+    it('должен открывать задачу по клику на карточку без открытия всего дня', () => {
+        // Дано: есть задача на 4 декабря
+        const { onTaskClick, onDayClick } = renderGrid([SINGLE_TASK])
+
+        // Когда: пользователь кликает по карточке задачи
         fireEvent.click(screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' }))
 
-        // Тогда: открывается карточка этой задачи
-        expect(onOpenTask).toHaveBeenCalledWith(SINGLE_TASK)
+        // Тогда: открывается именно эта задача, а не весь день
+        expect(onTaskClick).toHaveBeenCalledWith(SINGLE_TASK, '2026-12-04')
+        expect(onDayClick).not.toHaveBeenCalled()
     })
 
     it('должен окрашивать задачу по приоритету от текущей даты', () => {
-        // Дано: однодневная задача на сегодня (4 декабря)
+        // Дано: задача на сегодня (4 декабря) и просроченная
         const overdue: CalendarTask = {
             ...SINGLE_TASK,
             id: 'overdue',
@@ -191,12 +228,13 @@ describe('Сетка календаря', () => {
                 month={11}
                 todayIso="2026-12-04"
                 tasks={[SINGLE_TASK, overdue]}
+                onDayClick={vi.fn()}
+                onTaskClick={vi.fn()}
                 onAddTask={vi.fn()}
-                onOpenTask={vi.fn()}
             />
         )
 
-        // Тогда: сегодняшняя задача красная (10), прошедшая тоже красная (10)
+        // Тогда: сегодняшняя и прошедшая задачи красные (10)
         expect(container.querySelector('[data-task-id="t1"]')).toHaveAttribute(
             'data-color',
             'red'
@@ -205,6 +243,123 @@ describe('Сетка календаря', () => {
             'data-color',
             'red'
         )
+    })
+})
+
+describe('Компактный вид ячейки дня', () => {
+    it('должен показывать три задачи, если их не больше трёх', () => {
+        // Дано: три задачи на один день
+        const tasks = [
+            dayTask('a', 'Первая', '2026-12-04'),
+            dayTask('b', 'Вторая', '2026-12-04'),
+            dayTask('c', 'Третья', '2026-12-04'),
+        ]
+
+        // Когда: календарь отрисован
+        const { container } = render(
+            <CalendarGrid
+                year={2026}
+                month={11}
+                todayIso="2026-12-04"
+                tasks={tasks}
+                onDayClick={vi.fn()}
+                onTaskClick={vi.fn()}
+                onAddTask={vi.fn()}
+            />
+        )
+
+        // Тогда: видны все три карточки и нет счётчика
+        expect(container.querySelectorAll('[data-task-day="2026-12-04"]')).toHaveLength(3)
+        expect(screen.queryByText('4 задачи')).not.toBeInTheDocument()
+    })
+
+    it('должен показывать счётчик вместо списка, если задач четыре и больше', () => {
+        // Дано: четыре задачи на один день
+        const tasks = [
+            dayTask('a', 'Первая', '2026-12-04'),
+            dayTask('b', 'Вторая', '2026-12-04'),
+            dayTask('c', 'Третья', '2026-12-04'),
+            dayTask('d', 'Четвёртая', '2026-12-04'),
+        ]
+
+        // Когда: календарь отрисован
+        const { container } = render(
+            <CalendarGrid
+                year={2026}
+                month={11}
+                todayIso="2026-12-04"
+                tasks={tasks}
+                onDayClick={vi.fn()}
+                onTaskClick={vi.fn()}
+                onAddTask={vi.fn()}
+            />
+        )
+
+        // Тогда: карточек задач нет, зато есть компактный счётчик
+        expect(container.querySelectorAll('[data-task-day="2026-12-04"]')).toHaveLength(0)
+        expect(screen.getByText('4 задачи')).toBeInTheDocument()
+    })
+
+    it('должен открывать день по клику на счётчик задач', () => {
+        // Дано: пять задач на один день
+        const tasks = Array.from({ length: 5 }, (_, index) =>
+            dayTask(`t${index}`, `Задача ${index}`, '2026-12-04')
+        )
+        const { onDayClick } = renderGrid(tasks)
+
+        // Когда: пользователь кликает по счётчику
+        fireEvent.click(screen.getByText('5 задач'))
+
+        // Тогда: открывается окно этого дня
+        expect(onDayClick).toHaveBeenCalledWith('2026-12-04')
+    })
+
+    it('должен показывать на мобильном точки-индикаторы вместо текста задач', () => {
+        // Дано: две задачи на один день
+        const tasks = [
+            dayTask('a', 'Первая', '2026-12-04'),
+            dayTask('b', 'Вторая', '2026-12-04'),
+        ]
+        const { container } = render(
+            <CalendarGrid
+                year={2026}
+                month={11}
+                todayIso="2026-12-04"
+                tasks={tasks}
+                onDayClick={vi.fn()}
+                onTaskClick={vi.fn()}
+                onAddTask={vi.fn()}
+            />
+        )
+
+        // Тогда: в мобильном блоке ячейки ровно две точки
+        const day = container.querySelector('[data-day="2026-12-04"]')
+        const indicators = day?.querySelectorAll('[data-mobile-indicators] [data-indicator]')
+        expect(indicators).toHaveLength(2)
+    })
+
+    it('должен показывать бейдж 4+ на мобильном при четырёх и более задачах', () => {
+        // Дано: четыре задачи на один день
+        const tasks = Array.from({ length: 4 }, (_, index) =>
+            dayTask(`t${index}`, `Задача ${index}`, '2026-12-04')
+        )
+        const { container } = render(
+            <CalendarGrid
+                year={2026}
+                month={11}
+                todayIso="2026-12-04"
+                tasks={tasks}
+                onDayClick={vi.fn()}
+                onTaskClick={vi.fn()}
+                onAddTask={vi.fn()}
+            />
+        )
+
+        // Тогда: в мобильном блоке бейдж 4+ вместо точек
+        const day = container.querySelector('[data-day="2026-12-04"]')
+        const indicators = day?.querySelectorAll('[data-mobile-indicators] [data-indicator]')
+        expect(indicators).toHaveLength(0)
+        expect(day).toHaveTextContent('4+')
     })
 })
 
@@ -294,20 +449,40 @@ describe('Перетаскивание и растягивание задач', 
         rectSpy.mockRestore()
     })
 
+    it('должен вызывать растягивание левого края на новую дату', () => {
+        // Дано: задача на 4 декабря, ширина колонки 100px
+        const onResizeTask = vi.fn()
+        const rectSpy = vi
+            .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+            .mockReturnValue({ width: 700, left: 0 } as DOMRect)
+        renderGrid([SINGLE_TASK], { onResizeTask })
+
+        const handle = screen.getByRole('button', {
+            name: 'Изменить дату начала задачи «Одна задача»',
+        })
+
+        // Когда: пользователь растягивает левый край на среду (колонка 2)
+        fireEvent.pointerDown(handle, { button: 0, clientX: 450 })
+        fireEvent.pointerUp(handle, { clientX: 250 })
+
+        // Тогда: новое начало — 2 декабря
+        expect(onResizeTask).toHaveBeenCalledWith(SINGLE_TASK, 'start', '2026-12-02')
+        rectSpy.mockRestore()
+    })
+
     it('не должен открывать карточку, если перетаскивание не изменило дату', () => {
         // Дано: задача на календаре
-        const { onOpenTask } = renderGrid([SINGLE_TASK])
+        const { onTaskClick } = renderGrid([SINGLE_TASK])
 
         const chip = screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' })
 
         // Когда: пользователь «тянет» задачу, но отпускает в той же колонке
-        // (курсор сдвинулся, дата не изменилась), затем происходит клик
         fireEvent.pointerDown(chip, { button: 0, clientX: 100 })
         fireEvent.pointerUp(chip, { clientX: 105 })
         fireEvent.click(chip)
 
         // Тогда: карточка не открывается
-        expect(onOpenTask).not.toHaveBeenCalled()
+        expect(onTaskClick).not.toHaveBeenCalled()
     })
 
     it('должен переносить задачу на другую неделю', () => {
@@ -336,7 +511,6 @@ describe('Перетаскивание и растягивание задач', 
         const chip = screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' })
 
         // Когда: пользователь перетаскивает задачу с первой строки на вторую
-        // (та же колонка) — это сдвиг ровно на неделю, 7 дней
         fireEvent.pointerDown(chip, { button: 0, clientX: 100, clientY: 50 })
         fireEvent.pointerUp(chip, { clientX: 100, clientY: 150 })
 
@@ -345,52 +519,7 @@ describe('Перетаскивание и растягивание задач', 
         rectSpy.mockRestore()
     })
 
-    it('должен визуально смещать карточку за курсором во время перетаскивания', () => {
-        // Дано: задача на календаре, ширина колонки 100px
-        const rectSpy = vi
-            .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-            .mockReturnValue({ width: 700, left: 0 } as DOMRect)
-        renderGrid([SINGLE_TASK], { onMoveTask: vi.fn() })
-
-        const chip = screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' })
-
-        // Когда: пользователь тянет карточку
-        fireEvent.pointerDown(chip, { button: 0, clientX: 100, clientY: 100 })
-        fireEvent.pointerMove(chip, { clientX: 150, clientY: 130 })
-
-        // Тогда: карточка сдвинута трансформацией вслед за курсором
-        const chipEl = document.querySelector('[data-task-id="t1"]') as HTMLElement
-        expect(chipEl.style.transform).toContain('translate(50px, 30px)')
-
-        fireEvent.pointerUp(chip, { clientX: 150, clientY: 130 })
-        rectSpy.mockRestore()
-    })
-
-    it('должен менять диапазон по дням во время растягивания края', () => {
-        // Дано: однодневная задача на 4 декабря, ширина колонки 100px
-        const rectSpy = vi
-            .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-            .mockReturnValue({ width: 700, left: 0 } as DOMRect)
-        renderGrid([SINGLE_TASK], { onResizeTask: vi.fn() })
-
-        const handle = screen.getByRole('button', {
-            name: 'Изменить дату окончания задачи «Одна задача»',
-        })
-
-        // Когда: пользователь тянет правый край на субботу, не отпуская
-        fireEvent.pointerDown(handle, { button: 0, clientX: 450 })
-        fireEvent.pointerMove(handle, { clientX: 550 })
-
-        // Тогда: предварительный диапазон уже растянут на 2 дня
-        const chipEl = document.querySelector('[data-task-id="t1"]') as HTMLElement
-        expect(chipEl.style.width).toContain('28.57')
-
-        // Когда: отпускает — диапазон фиксируется
-        fireEvent.pointerUp(handle, { clientX: 550 })
-        rectSpy.mockRestore()
-    })
-
-    it('должен показывать предпросмотр диапазона на соседних неделях', () => {
+    it('должен показывать предпросмотр диапазона на соседней неделе при растягивании', () => {
         // Дано: задача на 4 декабря в первой неделе, строки по 100px
         const rectSpy = vi
             .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
@@ -412,9 +541,6 @@ describe('Перетаскивание и растягивание задач', 
             })
         renderGrid([SINGLE_TASK], { onResizeTask: vi.fn() })
 
-        // Дано: сейчас задача занимает одну неделю — один отрезок
-        expect(document.querySelectorAll('[data-task-id="t1"]')).toHaveLength(1)
-
         const handle = screen.getByRole('button', {
             name: 'Изменить дату окончания задачи «Одна задача»',
         })
@@ -423,9 +549,10 @@ describe('Перетаскивание и растягивание задач', 
         fireEvent.pointerDown(handle, { button: 0, clientX: 450, clientY: 50 })
         fireEvent.pointerMove(handle, { clientX: 250, clientY: 150 })
 
-        // Тогда: предпросмотр отрисован сразу в двух неделях
-        expect(document.querySelectorAll('[data-task-id="t1"]')).toHaveLength(2)
+        // Тогда: предпросмотр задачи растянут сразу на несколько дней
+        expect(document.querySelectorAll('[data-task-id="t1"]').length).toBeGreaterThan(1)
 
+        fireEvent.pointerUp(handle, { clientX: 250, clientY: 150 })
         rectSpy.mockRestore()
     })
 })
