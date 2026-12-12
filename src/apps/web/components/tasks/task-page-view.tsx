@@ -3,12 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatDateRangeLabel, type CalendarTask } from '@workspace/lib'
-import {
-    RiArrowLeftLine,
-    RiDeleteBin6Line,
-    RiEditLine,
-    RiInformationLine,
-} from '@remixicon/react'
+import { RiArrowLeftLine, RiInformationLine } from '@remixicon/react'
 import { Button } from '@workspace/ui/components/button'
 import {
     Dialog,
@@ -21,6 +16,7 @@ import {
 import { AIChatPanel } from '@/components/ai/chat-panel'
 import { DeleteTaskDialog } from '@/components/calendar/task-delete-dialog'
 import { TaskFormDialog } from '@/components/calendar/task-form-dialog'
+import { TaskInfo } from '@/components/tasks/task-info'
 
 interface TaskPageViewProps {
     task: CalendarTask
@@ -41,35 +37,11 @@ export function TaskPageView({ task: initialTask, todayIso }: TaskPageViewProps)
     const [isInfoOpen, setIsInfoOpen] = useState(false)
 
     const info = (
-        <div className="flex h-full min-h-0 flex-col gap-4">
-            <header className="flex flex-col gap-1.5">
-                <h1 className="break-words font-heading text-xl font-semibold tracking-tight">
-                    {task.title}
-                </h1>
-                <p className="text-sm text-muted-foreground">
-                    {formatDateRangeLabel(task.startDate, task.endDate)}
-                </p>
-            </header>
-
-            <div className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words text-sm">
-                {task.description ? (
-                    task.description
-                ) : (
-                    <span className="text-muted-foreground">Описание не добавлено</span>
-                )}
-            </div>
-
-            <div className="mt-auto flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
-                <Button type="button" variant="outline" onClick={() => setIsEditing(true)}>
-                    <RiEditLine aria-hidden="true" />
-                    Редактировать
-                </Button>
-                <Button type="button" variant="destructive" onClick={() => setIsDeleting(true)}>
-                    <RiDeleteBin6Line aria-hidden="true" />
-                    Удалить
-                </Button>
-            </div>
-        </div>
+        <TaskInfo
+            task={task}
+            onEdit={() => setIsEditing(true)}
+            onDelete={() => setIsDeleting(true)}
+        />
     )
 
     return (

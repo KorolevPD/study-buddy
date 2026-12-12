@@ -198,19 +198,58 @@ describe('Модальное окно дня', () => {
         ).toBeInTheDocument()
     })
 
-    it('должен открывать окно дня с выбранной задачей по клику на карточку', () => {
+    it('должен открывать единое модальное окно задачи по клику на карточку', async () => {
         // Дано: у пользователя есть задача на 4 декабря
+        vi.stubGlobal(
+            'fetch',
+            vi
+                .fn()
+                .mockResolvedValue(
+                    new Response(
+                        JSON.stringify({ taskId: 't1', chatId: null, messages: [] }),
+                        { status: 200, headers: { 'Content-Type': 'application/json' } }
+                    )
+                )
+        )
         renderView({ initialTasks: [SINGLE_TASK] })
 
         // Когда: пользователь кликает по карточке задачи
         fireEvent.click(screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' }))
 
-        // Тогда: окно дня сразу показывает детали этой задачи
-        const dialog = document.querySelector('[data-day-dialog]') as HTMLElement
+        // Тогда: открыто единое модальное окно задачи с ИИ-чатом и информацией
+        const dialog = document.querySelector('[data-task-modal]') as HTMLElement
         expect(dialog).not.toBeNull()
+        expect(within(dialog).getByRole('heading', { name: 'Одна задача' })).toBeInTheDocument()
         expect(
-            within(dialog).getByRole('heading', { name: 'Одна задача' })
+            within(dialog).getByRole('heading', { name: 'ИИ-помощник' })
         ).toBeInTheDocument()
+    })
+
+    it('должен открывать то же модальное окно задачи по клику на задачу в списке дня', async () => {
+        // Дано: открыто окно дня со списком задач
+        vi.stubGlobal(
+            'fetch',
+            vi
+                .fn()
+                .mockResolvedValue(
+                    new Response(
+                        JSON.stringify({ taskId: 't1', chatId: null, messages: [] }),
+                        { status: 200, headers: { 'Content-Type': 'application/json' } }
+                    )
+                )
+        )
+        const { container } = renderView({ initialTasks: [SINGLE_TASK] })
+        fireEvent.click(container.querySelector('[data-day="2026-12-04"]') as HTMLElement)
+        const dayDialog = document.querySelector('[data-day-dialog]') as HTMLElement
+        expect(dayDialog).not.toBeNull()
+
+        // Когда: пользователь кликает по задаче в списке дня
+        fireEvent.click(within(dayDialog).getByRole('button', { name: 'Одна задача' }))
+
+        // Тогда: открыто то же единое модальное окно задачи
+        const dialog = document.querySelector('[data-task-modal]') as HTMLElement
+        expect(dialog).not.toBeNull()
+        expect(within(dialog).getByRole('heading', { name: 'ИИ-помощник' })).toBeInTheDocument()
     })
 
     it('должен обновлять список задач выбранного дня при выборе другой даты', async () => {

@@ -1,7 +1,6 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import {
     formatDateLabel,
     formatMonthTitle,
@@ -29,6 +28,7 @@ import { DayDialog } from './day-dialog'
 import { DeleteTaskDialog } from './task-delete-dialog'
 import { TaskDetailsDialog } from './task-details-dialog'
 import { TaskFormDialog } from './task-form-dialog'
+import { TaskModal } from './task-modal'
 
 type LoadStatus = 'idle' | 'loading' | 'error'
 
@@ -36,7 +36,7 @@ type FormState =
     | { mode: 'create'; date: string }
     | { mode: 'edit'; task: CalendarTask }
 
-type DayDialogState = { date: string; taskId?: string }
+type DayDialogState = { date: string }
 
 /** Цвет точки-индикатора в мобильном списке. */
 const DOT_TONE: Record<TaskPriorityColor, string> = {
@@ -62,7 +62,6 @@ export function CalendarView({
     initialTasks,
     initialError,
 }: CalendarViewProps) {
-    const router = useRouter()
     const isDesktop = useIsDesktop()
 
     const [view, setView] = useState({ year: initialYear, month: initialMonth })
@@ -72,6 +71,7 @@ export function CalendarView({
     const [selectedDate, setSelectedDate] = useState(todayIso)
     const [formState, setFormState] = useState<FormState | null>(null)
     const [dayDialog, setDayDialog] = useState<DayDialogState | null>(null)
+    const [taskModal, setTaskModal] = useState<CalendarTask | null>(null)
     const [detailsTask, setDetailsTask] = useState<CalendarTask | null>(null)
     const [deleteTask, setDeleteTask] = useState<CalendarTask | null>(null)
 
@@ -173,20 +173,10 @@ export function CalendarView({
     function handleTaskClick(task: CalendarTask, iso: string) {
         setSelectedDate(iso)
         if (isDesktop) {
-            setDayDialog({ date: iso, taskId: task.id })
+            setTaskModal(task)
         } else {
             setDetailsTask(task)
         }
-    }
-
-    function handleOpenTaskPage(task: CalendarTask) {
-        setDayDialog(null)
-        router.push(`/tasks/${task.id}`)
-    }
-
-    function handleDeleteFromDay(task: CalendarTask) {
-        setDayDialog(null)
-        setDeleteTask(task)
     }
 
     return (
@@ -326,11 +316,19 @@ export function CalendarView({
                     dateIso={dayDialog.date}
                     tasks={getTasksForDay(tasks, dayDialog.date)}
                     todayIso={todayIso}
-                    initialTaskId={dayDialog.taskId}
                     onClose={() => setDayDialog(null)}
                     onSaved={applyTask}
-                    onDelete={handleDeleteFromDay}
-                    onOpenPage={handleOpenTaskPage}
+                    onTaskOpen={(task) => setTaskModal(task)}
+                />
+            ) : null}
+
+            {taskModal ? (
+                <TaskModal
+                    task={taskModal}
+                    todayIso={todayIso}
+                    onClose={() => setTaskModal(null)}
+                    onSaved={applyTask}
+                    onDeleted={removeTask}
                 />
             ) : null}
 

@@ -1,0 +1,152 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import type { CalendarTask } from '@workspace/lib'
+import { RiArrowLeftLine, RiCloseLine } from '@remixicon/react'
+import { Button } from '@workspace/ui/components/button'
+import {
+    Dialog,
+    DialogContent,
+    DialogTitle,
+} from '@workspace/ui/components/dialog'
+
+import { AIChatPanel } from '../ai/chat-panel'
+import { TaskInfo } from '../tasks/task-info'
+import { DeleteTaskDialog } from './task-delete-dialog'
+import { TaskForm } from './task-form'
+
+interface TaskModalProps {
+    task: CalendarTask
+    todayIso: string
+    onClose: () => void
+    /** Задача сохранена — нужно обновить календарь. */
+    onSaved: (task: CalendarTask) => void
+    /** Задача удалена — нужно убрать её из календаря. */
+    onDeleted: (id: string) => void
+}
+
+/**
+ * Единое модальное окно задачи на десктопе.
+ *
+ * Ширина 70–80% вьюпорта, две колонки: слева информация о задаче и команды
+ * (редактирование встроено в колонку, без второго модального окна), справа —
+ * сразу открытый ИИ-чат. Мобильный сценарий остаётся за `TaskDetailsDialog`.
+ */
+export function TaskModal({
+    task: initialTask,
+    todayIso,
+    onClose,
+    onSaved,
+    onDeleted,
+}: TaskModalProps) {
+    const router = useRouter()
+    const [task, setTask] = useState(initialTask)
+    const [isEditing, setIsEditing] = useState(false)
+    const [isDeleting, setIsDeleting] = useState(false)
+
+    function handleSaved(saved: CalendarTask) {
+        setTask(saved)
+        setIsEditing(false)
+        onSaved(saved)
+    }
+
+    function handleDeleted(id: string) {
+        setIsDeleting(false)
+        onDeleted(id)
+        onClose()
+    }
+
+    function handleOpenPage() {
+        onClose()
+        router.push(`/tasks/${task.id}`)
+    }
+
+    return (
+        <>
+            <Dialog
+                open
+                onOpenChange={(nextOpen) => {
+                    if (!nextOpen) onClose()
+                }}
+            >
+                <DialogContent
+                    data-task-modal
+                    className="sm:h-[85vh] sm:w-[75vw] sm:max-w-[75vw] sm:overflow-hidden sm:p-0"
+                >
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Закрыть окно задачи"
+                        className="absolute right-3 top-3 z-10"
+                        onClick={onClose}
+                    >
+                        <RiCloseLine aria-hidden="true" />
+                    </Button>
+
+                    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+                        {/* Левая колонка: информация о задаче и команды либо форма редактирования. */}
+                        <div className="flex min-h-0 flex-col gap-3 border-b p-4 md:w-[28%] md:min-w-0 md:overflow-y-auto md:border-b-0 md:border-r md:p-6">
+                            {isEditing ? (
+                                <>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="self-start"
+                                        onClick={() => setIsEditing(false)}
+                                    >
+                                        <RiArrowLeftLine aria-hidden="true" />
+                                        Назад к задаче
+                                    </Button>
+                                    <DialogTitle className="font-heading text-lg font-semibold">
+                                        Редактировать задачу
+                                    </DialogTitle>
+                                    <TaskForm
+                                        mode="edit"
+                                        task={task}
+                                        todayIso={todayIso}
+                                        onClose={() => setIsEditing(false)}
+                                        onSaved={handleSaved}
+                                    />
+                                </>
+                            ) : (
+                                <TaskInfo
+                                    task={task}
+                                    title={
+                                        <DialogTitle className="break-words text-xl">
+                                            {task.title}
+                                        </DialogTitle>
+                                    }
+                                    onEdit={() => setIsEditing(true)}
+                                    onDelete={() => setIsDeleting(true)}
+                                    onOpenPage={handleOpenPage}
+                                />
+                            )}
+                        </div>
+
+                        {/* Правая колонка: ИИ-чат открыт сразу. */}
+                        <div className="flex min-h-0 min-w-0 flex-1 flex-col p-4 md:p-5">
+                            <AIChatPanel
+                                layout="page"
+                                taskId={task.id}
+                                taskTitle={task.title}
+                                description={task.description ?? null}
+                                onClose={onClose}
+                            />
+                        </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {isDeleting ? (
+                <DeleteTaskDialog
+                    task={task}
+                    onClose={() => setIsDeleting(false)}
+                    onDeleted={handleDeleted}
+                />
+            ) : null}
+        </>
+    )
+}
