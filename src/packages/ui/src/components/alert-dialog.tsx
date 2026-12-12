@@ -9,11 +9,19 @@ const AlertDialogClose = AlertDialogPrimitive.Close
 function AlertDialogContent({
   className,
   children,
+  onBackdropClick,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Popup>) {
+}: React.ComponentProps<typeof AlertDialogPrimitive.Popup> & {
+  /** Клик по затемнённому фону. Base UI по умолчанию не закрывает alert-dialog по клику вне окна. */
+  onBackdropClick?: React.MouseEventHandler<HTMLDivElement>
+}) {
   return (
     <AlertDialogPrimitive.Portal>
-      <AlertDialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/50" />
+      <AlertDialogPrimitive.Backdrop
+        data-slot="alert-dialog-backdrop"
+        className="fixed inset-0 z-50 bg-black/50"
+        onClick={onBackdropClick}
+      />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         className={cn(
