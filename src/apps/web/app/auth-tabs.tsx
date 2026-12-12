@@ -23,18 +23,28 @@ interface AuthTabsProps {
  * Плавно меняет высоту вокруг активной панели, чтобы смена вкладки
  * не вызывала резкого скачка макета. Работает поверх ResizeObserver;
  * без него (например, в jsdom) панель просто занимает высоту по контенту.
+ *
+ * Важно: высоту измеряем через `offsetHeight`, а не `getBoundingClientRect()`.
+ * Карточка входит с анимацией `auth-card-in` (`transform: scale(0.98)`),
+ * и `getBoundingClientRect()` возвращает визуально уменьшенную высоту.
+ * `ResizeObserver` не реагирует на `transform`, поэтому заниженное значение
+ * «залипало» и обрезало низ формы. `offsetHeight` игнорирует трансформации.
+ *
+ * Ограничиваем панель через `min-height`, а не `height`: при появлении ошибки
+ * контент вырастает, и панель сразу получает нужную высоту, ничего не обрезая.
+ * `overflow-hidden` не используем, чтобы не срезать кольцо фокуса у кнопки.
  */
 function AnimatedTabPanels({ children }: { children: ReactNode }) {
     const innerRef = useRef<HTMLDivElement>(null)
-    const [height, setHeight] = useState<number>()
+    const [minHeight, setMinHeight] = useState<number>()
 
     useEffect(() => {
         const node = innerRef.current
         if (!node) return
 
         const measure = () => {
-            const next = node.getBoundingClientRect().height
-            if (next > 0) setHeight(next)
+            const next = node.offsetHeight
+            if (next > 0) setMinHeight(next)
         }
 
         measure()
@@ -47,8 +57,8 @@ function AnimatedTabPanels({ children }: { children: ReactNode }) {
 
     return (
         <div
-            className="relative overflow-hidden transition-[height] duration-300 ease-out motion-reduce:transition-none"
-            style={height ? { height } : undefined}
+            className="relative transition-[min-height] duration-300 ease-out motion-reduce:transition-none"
+            style={minHeight ? { minHeight } : undefined}
         >
             <div ref={innerRef}>{children}</div>
         </div>
