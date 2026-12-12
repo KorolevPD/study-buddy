@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import {
     daysBetween,
     formatDateLabel,
@@ -17,19 +17,25 @@ import { Button } from '@workspace/ui/components/button'
 import { Card } from '@workspace/ui/components/card'
 import { cn } from '@workspace/ui/lib/utils'
 import {
-    formatTaskCount,
     getTasksForDay,
-    MAX_VISIBLE_DAY_TASKS,
+    layoutWeek,
     resizeTaskEndDate,
     resizeTaskStartDate,
     type TaskDateRange,
+    type WeekSegment,
 } from './calendar-layout'
 
+/** Высота шапки дня над дорожками задач (номер дня и кнопка «+»). */
+const WEEK_HEADER_HEIGHT = 30
+/** Высота одной дорожки с карточкой задачи. */
+const LANE_HEIGHT = 24
+/** Минимальная высота недели на десктопе. */
+const MIN_ROW_HEIGHT = 96
 /** Смещение курсора (px), после которого жест считается перетаскиванием. */
 const DRAG_THRESHOLD = 4
 
 /**
- * Цвета карточки задачи по её приоритету.
+ * Цвета отрезка задачи по её приоритету.
  * Выражены через семантические токены: красный — `destructive`,
  * жёлтый — `chart-1`, зелёный — `primary`.
  */
@@ -84,13 +90,13 @@ interface DragState {
     originalEndDate: string
 }
 
-interface DayTaskChipProps {
-    /** Задача с учётом предпросмотра — источник дат для отрисовки. */
-    task: CalendarTask
-    /** Задача без учёта предпросмотра — источник исходных дат для действий. */
+interface TaskSegmentProps {
+    segment: WeekSegment
+    /** Задача без учёта предпросмотра — источник актуальных исходных дат. */
     baseTask: CalendarTask
-    /** День, в чьей ячейке нарисована карточка. */
-    iso: string
+    /** День, с которого начинается отрезок в этой неделе. */
+    anchorIso: string
+    /** Приоритет и цвет задачи, вычисленные от текущей даты. */
     priority: number
     color: TaskPriorityColor
     onTaskClick: (task: CalendarTask, iso: string) => void
@@ -100,19 +106,17 @@ interface DayTaskChipProps {
     onResizePreview: (dates: TaskDateRange | null) => void
 }
 
+function clamp(value: number, min: number, max: number): number {
+    return Math.min(Math.max(value, min), max)
+}
+
 /**
  * Определяет календарный день под курсором по всей сетке (включая другие недели).
  * Если по вертикали строку определить нельзя, используется исходная строка.
  */
-function getDayUnderPointer(
-    rowEl: HTMLElement,
-    clientX: number,
-    clientY: number
-): string | null {
+function getDayUnderPointer(rowEl: HTMLElement, clientX: number, clientY: number): string | null {
     const root = rowEl.closest('[data-calendar-grid]') ?? rowEl.parentElement
-    const rows = root
-        ? Array.from(root.querySelectorAll<HTMLElement>('[data-week-row]'))
-        : [rowEl]
+    const rows = root ? Array.from(root.querySelectorAll<HTMLElement>('[data-week-row]')) : [rowEl]
     if (rows.length === 0) return null
 
     const first = rows[0]
@@ -149,36 +153,31 @@ function getDayUnderPointer(
     const colWidth = rect.width / WEEKDAY_LABELS.length
     if (!(colWidth > 0)) return null
 
-    const colIndex = Math.min(
-        Math.max(Math.floor((clientX - rect.left) / colWidth), 0),
+    const colIndex = clamp(
+        Math.floor((clientX - rect.left) / colWidth),
+        0,
         WEEKDAY_LABELS.length - 1
     )
     const dayEls = target.querySelectorAll<HTMLElement>('[data-day]')
     return dayEls[colIndex]?.getAttribute('data-day') ?? null
 }
 
-/**
- * Компактная карточка задачи внутри ячейки дня.
- * Поддерживает перетаскивание (сдвиг на дни) и растягивание краёв.
- */
-function DayTaskChip({
-    task,
+/** Один отрезок задачи внутри недели: перетаскивание, края для растягивания. */
+function TaskSegment({
+    segment,
     baseTask,
-    iso,
+    anchorIso,
     priority,
     color,
     onTaskClick,
     onMoveTask,
     onResizeTask,
     onResizePreview,
-}: DayTaskChipProps) {
+}: TaskSegmentProps) {
     const dragRef = useRef<DragState | null>(null)
     const suppressClickRef = useRef(false)
     const [isDragging, setIsDragging] = useState(false)
     const [moveOffset, setMoveOffset] = useState({ x: 0, y: 0 })
-
-    const isStart = task.startDate === iso
-    const isEnd = task.endDate === iso
 
     function beginDrag(mode: DragMode) {
         return (event: React.PointerEvent<HTMLElement>) => {
@@ -186,8 +185,7 @@ function DayTaskChip({
             event.stopPropagation()
             const rowEl = event.currentTarget.closest<HTMLElement>('[data-week-row]')
             if (!rowEl) return
-            const originDay =
-                getDayUnderPointer(rowEl, event.clientX, event.clientY) ?? iso
+            const originDay = getDayUnderPointer(rowEl, event.clientX, event.clientY) ?? anchorIso
             dragRef.current = {
                 mode,
                 startX: event.clientX,
@@ -218,6 +216,7 @@ function DayTaskChip({
             return
         }
 
+        // Растягивание края: диапазон скачет по дням вслед за курсором.
         const targetDay = getDayUnderPointer(drag.rowEl, event.clientX, event.clientY)
         if (!targetDay) return
         onResizePreview(
@@ -240,8 +239,7 @@ function DayTaskChip({
         event.stopPropagation()
 
         const moved =
-            Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >
-            DRAG_THRESHOLD
+            Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > DRAG_THRESHOLD
         const targetDay = getDayUnderPointer(drag.rowEl, event.clientX, event.clientY)
         resetDrag()
 
@@ -262,75 +260,84 @@ function DayTaskChip({
             drag.mode === 'start'
                 ? resizeTaskStartDate(drag.originalStartDate, drag.originalEndDate, targetDay)
                 : resizeTaskEndDate(drag.originalStartDate, drag.originalEndDate, targetDay)
-        if (
-            final.startDate !== drag.originalStartDate ||
-            final.endDate !== drag.originalEndDate
-        ) {
+        if (final.startDate !== drag.originalStartDate || final.endDate !== drag.originalEndDate) {
             onResizeTask(baseTask, drag.mode, targetDay)
         }
     }
 
-    function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
+    function handleOpen(event: React.MouseEvent<HTMLButtonElement>) {
         event.stopPropagation()
         if (suppressClickRef.current) {
             suppressClickRef.current = false
             return
         }
-        onTaskClick(baseTask, iso)
+        const rowEl = event.currentTarget.closest<HTMLElement>('[data-week-row]')
+        const clickedDay = rowEl ? getDayUnderPointer(rowEl, event.clientX, event.clientY) : null
+        onTaskClick(baseTask, clickedDay ?? anchorIso)
     }
+
+    const span = Math.max(1, segment.endCol - segment.startCol + 1)
 
     return (
         <div
-            data-task-id={task.id}
-            data-task-day={iso}
+            data-task-id={baseTask.id}
+            data-lane={segment.lane}
+            data-segment-start={segment.startCol}
+            data-segment-end={segment.endCol}
             data-priority={priority}
             data-color={color}
-            className={cn('relative', isDragging && 'z-30')}
-            style={{ transform: `translate(${moveOffset.x}px, ${moveOffset.y}px)` }}
+            className={cn(
+                'pointer-events-auto absolute flex h-5 items-center rounded-md border px-2 text-left text-xs leading-5 font-medium',
+                PRIORITY_TONE[color],
+                segment.continuesBefore ? 'rounded-l-none border-l-0' : 'rounded-l-md',
+                segment.continuesAfter ? 'rounded-r-none border-r-0' : 'rounded-r-md',
+                isDragging ? 'z-30 shadow-lg' : 'transition-transform duration-150'
+            )}
+            style={{
+                left: `calc(${(segment.startCol / 7) * 100}% + 2px)`,
+                width: `calc(${(span / 7) * 100}% - 4px)`,
+                top: WEEK_HEADER_HEIGHT + segment.lane * LANE_HEIGHT,
+                transform: `translate(${moveOffset.x}px, ${moveOffset.y}px)`,
+            }}
         >
             <button
                 type="button"
-                aria-label={`Открыть задачу «${task.title}»`}
-                title={task.title}
-                onClick={handleClick}
+                aria-label={`Открыть задачу «${baseTask.title}»`}
+                onClick={handleOpen}
                 onPointerDown={beginDrag('move')}
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
-                className={cn(
-                    'flex w-full items-center truncate rounded-md border px-1.5 py-0.5 text-left text-xs font-medium leading-5',
-                    PRIORITY_TONE[color],
-                    isDragging ? 'cursor-grabbing shadow-lg' : 'cursor-grab'
-                )}
-            >
-                <span className="truncate">{task.title}</span>
-            </button>
+                className="absolute inset-0 cursor-grab rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing"
+            />
+            <span className="pointer-events-none relative z-10 truncate" title={baseTask.title}>
+                {baseTask.title}
+            </span>
 
-            {isStart ? (
-                <span
-                    role="button"
-                    aria-label={`Изменить дату начала задачи «${task.title}»`}
-                    onPointerDown={beginDrag('start')}
-                    onPointerMove={handlePointerMove}
-                    onPointerUp={finishDrag}
-                    onPointerCancel={resetDrag}
-                    onClick={(event) => event.stopPropagation()}
-                    className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize rounded-l-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
-                />
-            ) : null}
+            {/*
+             * Края рендерим всегда, даже если отрезок продолжается на соседней
+             * неделе: элемент не должен размонтироваться во время растягивания,
+             * иначе потеряется pointer capture и жест оборвётся.
+             */}
+            <span
+                role="button"
+                aria-label={`Изменить дату начала задачи «${baseTask.title}»`}
+                onPointerDown={beginDrag('start')}
+                onPointerMove={handlePointerMove}
+                onPointerUp={finishDrag}
+                onPointerCancel={resetDrag}
+                className="absolute top-0 left-0 z-20 h-full w-1.5 cursor-ew-resize rounded-l-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
+            />
 
-            {isEnd ? (
-                <span
-                    role="button"
-                    aria-label={`Изменить дату окончания задачи «${task.title}»`}
-                    onPointerDown={beginDrag('end')}
-                    onPointerMove={handlePointerMove}
-                    onPointerUp={finishDrag}
-                    onPointerCancel={resetDrag}
-                    onClick={(event) => event.stopPropagation()}
-                    className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-ew-resize rounded-r-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
-                />
-            ) : null}
+            <span
+                role="button"
+                aria-label={`Изменить дату окончания задачи «${baseTask.title}»`}
+                onPointerDown={beginDrag('end')}
+                onPointerMove={handlePointerMove}
+                onPointerUp={finishDrag}
+                onPointerCancel={resetDrag}
+                className="absolute top-0 right-0 z-20 h-full w-1.5 cursor-ew-resize rounded-r-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
+            />
         </div>
     )
 }
@@ -338,8 +345,10 @@ function DayTaskChip({
 /**
  * Сетка месяца Пн–Вс.
  *
- * Десктоп: в ячейке дня видно до трёх задач, при большем числе — счётчик.
- * Мобильный: в ячейке только число и точки-индикаторы (или бейдж `4+`).
+ * Десктоп: многодневная задача рисуется единым отрезком на весь диапазон
+ * внутри недели; пересекающиеся задачи раскладываются по дорожкам.
+ * Мобильный: в ячейке только число и точки-индикаторы (или бейдж `4+`),
+ * а задачи выбранного дня показывает список под календарём.
  */
 export function CalendarGrid({
     year,
@@ -356,16 +365,21 @@ export function CalendarGrid({
     const grid = getMonthGrid(year, month)
 
     // Предпросмотр диапазона вынесен на уровень сетки, чтобы растягивание
-    // на соседние недели отображалось во всех ячейках одновременно.
-    const [resizePreview, setResizePreview] = useState<
-        | { taskId: string; startDate: string; endDate: string }
-        | null
-    >(null)
+    // на соседние недели отображалось во всех неделях одновременно.
+    const [resizePreview, setResizePreview] = useState<{
+        taskId: string
+        startDate: string
+        endDate: string
+    } | null>(null)
 
     const displayTasks = resizePreview
         ? tasks.map((task) =>
               task.id === resizePreview.taskId
-                  ? { ...task, startDate: resizePreview.startDate, endDate: resizePreview.endDate }
+                  ? {
+                        ...task,
+                        startDate: resizePreview.startDate,
+                        endDate: resizePreview.endDate,
+                    }
                   : task
           )
         : tasks
@@ -385,153 +399,153 @@ export function CalendarGrid({
                 ))}
             </div>
 
-            {grid.weeks.map((week) => (
-                <div
-                    key={week[0]}
-                    data-week-row
-                    className="grid grid-cols-7 border-b last:border-b-0"
-                >
-                    {week.map((iso) => {
-                        const outside = !isDateInMonth(iso, year, month)
-                        const today = iso === todayIso
-                        const selected = iso === selectedDate
-                        const dayTasks = getTasksForDay(displayTasks, iso)
-                        const overflow = dayTasks.length > MAX_VISIBLE_DAY_TASKS
+            {grid.weeks.map((week) => {
+                const { segments, laneCount } = layoutWeek(week, displayTasks)
+                const rowHeight = Math.max(
+                    MIN_ROW_HEIGHT,
+                    WEEK_HEADER_HEIGHT + Math.max(1, laneCount) * LANE_HEIGHT + 10
+                )
+                const rowStyle = {
+                    '--week-row-height': `${rowHeight}px`,
+                } as CSSProperties
 
-                        return (
-                            <div
-                                key={iso}
-                                data-day={iso}
-                                data-outside-month={outside ? 'true' : undefined}
-                                data-today={today ? 'true' : undefined}
-                                data-selected={selected ? 'true' : undefined}
-                                role="button"
-                                tabIndex={0}
-                                aria-label={`${formatDateLabel(iso)}: ${dayTasks.length} задач`}
-                                onClick={() => onDayClick(iso)}
-                                onKeyDown={(event) => {
-                                    // Не перехватываем Enter/Space у вложенных кнопок.
-                                    if (event.target !== event.currentTarget) return
-                                    if (event.key === 'Enter' || event.key === ' ') {
-                                        event.preventDefault()
-                                        onDayClick(iso)
-                                    }
-                                }}
-                                className={cn(
-                                    'group relative flex min-h-16 cursor-pointer flex-col gap-1 border-r p-1 last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-28 md:p-1.5',
-                                    outside && 'bg-muted/30 text-muted-foreground',
-                                    today && 'bg-accent/50',
-                                    selected && 'ring-2 ring-inset ring-primary/60'
-                                )}
-                            >
-                                <div className="flex items-center justify-between gap-1">
-                                    <span
+                return (
+                    <div
+                        key={week[0]}
+                        data-week-row
+                        style={rowStyle}
+                        className="relative min-h-16 border-b last:border-b-0 md:h-[var(--week-row-height)]"
+                    >
+                        <div className="grid h-full grid-cols-7">
+                            {week.map((iso) => {
+                                const outside = !isDateInMonth(iso, year, month)
+                                const today = iso === todayIso
+                                const selected = iso === selectedDate
+                                const dayTasks = getTasksForDay(displayTasks, iso)
+                                const overflow = dayTasks.length >= 4
+
+                                return (
+                                    <div
+                                        key={iso}
+                                        data-day={iso}
+                                        data-outside-month={outside ? 'true' : undefined}
+                                        data-today={today ? 'true' : undefined}
+                                        data-selected={selected ? 'true' : undefined}
+                                        role="button"
+                                        tabIndex={0}
+                                        aria-label={`${formatDateLabel(iso)}: ${dayTasks.length} задач`}
+                                        onClick={() => onDayClick(iso)}
+                                        onKeyDown={(event) => {
+                                            // Не перехватываем Enter/Space у вложенных кнопок.
+                                            if (event.target !== event.currentTarget) return
+                                            if (event.key === 'Enter' || event.key === ' ') {
+                                                event.preventDefault()
+                                                onDayClick(iso)
+                                            }
+                                        }}
                                         className={cn(
-                                            'flex size-6 items-center justify-center rounded-full text-xs',
-                                            today &&
-                                                'bg-primary font-semibold text-primary-foreground'
+                                            'group relative flex h-full min-h-16 cursor-pointer flex-col gap-1 border-r p-1 last:border-r-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:p-1.5',
+                                            outside && 'bg-muted/30 text-muted-foreground',
+                                            today && 'bg-accent/50',
+                                            selected && 'ring-2 ring-primary/60 ring-inset'
                                         )}
                                     >
-                                        {getDayOfMonth(iso)}
-                                    </span>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        aria-label={`Добавить задачу ${iso}`}
-                                        className="hidden opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 md:inline-flex"
-                                        onClick={(event) => {
-                                            event.stopPropagation()
-                                            onAddTask(iso)
-                                        }}
-                                    >
-                                        +
-                                    </Button>
-                                </div>
+                                        <div className="flex items-center justify-between gap-1">
+                                            <span
+                                                className={cn(
+                                                    'flex size-6 items-center justify-center rounded-full text-xs',
+                                                    today &&
+                                                        'bg-primary font-semibold text-primary-foreground'
+                                                )}
+                                            >
+                                                {getDayOfMonth(iso)}
+                                            </span>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon-xs"
+                                                aria-label={`Добавить задачу ${iso}`}
+                                                className="hidden opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 md:inline-flex"
+                                                onClick={(event) => {
+                                                    event.stopPropagation()
+                                                    onAddTask(iso)
+                                                }}
+                                            >
+                                                +
+                                            </Button>
+                                        </div>
 
-                                {/* Мобильный: точки-индикаторы или бейдж 4+. */}
-                                <div
-                                    data-mobile-indicators
-                                    className="flex flex-wrap items-center gap-1 md:hidden"
-                                >
-                                    {overflow ? (
-                                        <Badge
-                                            variant="secondary"
-                                            aria-label={`${dayTasks.length} задач`}
+                                        {/* Мобильный: точки-индикаторы или бейдж 4+. */}
+                                        <div
+                                            data-mobile-indicators
+                                            className="flex flex-wrap items-center gap-1 md:hidden"
                                         >
-                                            4+
-                                        </Badge>
-                                    ) : (
-                                        dayTasks.map((task) => {
-                                            const { color } = getTaskPriority(
-                                                task.startDate,
-                                                task.endDate,
-                                                todayIso
-                                            )
-                                            return (
-                                                <span
-                                                    key={task.id}
-                                                    data-indicator
-                                                    aria-hidden="true"
-                                                    className={cn(
-                                                        'size-1.5 rounded-full',
-                                                        DOT_TONE[color]
-                                                    )}
-                                                />
-                                            )
-                                        })
-                                    )}
-                                </div>
+                                            {overflow ? (
+                                                <Badge
+                                                    variant="secondary"
+                                                    aria-label={`${dayTasks.length} задач`}
+                                                >
+                                                    4+
+                                                </Badge>
+                                            ) : (
+                                                dayTasks.map((task) => {
+                                                    const { color } = getTaskPriority(
+                                                        task.startDate,
+                                                        task.endDate,
+                                                        todayIso
+                                                    )
+                                                    return (
+                                                        <span
+                                                            key={task.id}
+                                                            data-indicator
+                                                            aria-hidden="true"
+                                                            className={cn(
+                                                                'size-1.5 rounded-full',
+                                                                DOT_TONE[color]
+                                                            )}
+                                                        />
+                                                    )
+                                                })
+                                            )}
+                                        </div>
+                                    </div>
+                                )
+                            })}
+                        </div>
 
-                                {/* Десктоп: до трёх задач или компактный счётчик. */}
-                                <div className="hidden min-h-0 flex-col gap-1 md:flex">
-                                    {overflow ? (
-                                        <button
-                                            type="button"
-                                            onClick={(event) => {
-                                                event.stopPropagation()
-                                                onDayClick(iso)
-                                            }}
-                                            className="flex items-center justify-start rounded-md border border-dashed px-1.5 py-0.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
-                                        >
-                                            {formatTaskCount(dayTasks.length)}
-                                        </button>
-                                    ) : (
-                                        dayTasks.map((task) => {
-                                            const baseTask = baseTaskById.get(task.id) ?? task
-                                            const { priority, color } = getTaskPriority(
-                                                task.startDate,
-                                                task.endDate,
-                                                todayIso
+                        {/* Десктоп: единые отрезки задач поверх ячеек недели. */}
+                        <div className="pointer-events-none absolute inset-0 hidden md:block">
+                            {segments.map((segment) => {
+                                const baseTask = baseTaskById.get(segment.task.id)
+                                if (!baseTask) return null
+                                const { priority, color } = getTaskPriority(
+                                    segment.task.startDate,
+                                    segment.task.endDate,
+                                    todayIso
+                                )
+                                return (
+                                    <TaskSegment
+                                        key={`${segment.task.id}-${week[0]}`}
+                                        segment={segment}
+                                        baseTask={baseTask}
+                                        anchorIso={week[segment.startCol] ?? baseTask.startDate}
+                                        priority={priority}
+                                        color={color}
+                                        onTaskClick={onTaskClick}
+                                        onMoveTask={onMoveTask}
+                                        onResizeTask={onResizeTask}
+                                        onResizePreview={(dates) =>
+                                            setResizePreview(
+                                                dates ? { taskId: baseTask.id, ...dates } : null
                                             )
-                                            return (
-                                                <DayTaskChip
-                                                    key={`${task.id}-${iso}`}
-                                                    task={task}
-                                                    baseTask={baseTask}
-                                                    iso={iso}
-                                                    priority={priority}
-                                                    color={color}
-                                                    onTaskClick={onTaskClick}
-                                                    onMoveTask={onMoveTask}
-                                                    onResizeTask={onResizeTask}
-                                                    onResizePreview={(dates) =>
-                                                        setResizePreview(
-                                                            dates
-                                                                ? { taskId: baseTask.id, ...dates }
-                                                                : null
-                                                        )
-                                                    }
-                                                />
-                                            )
-                                        })
-                                    )}
-                                </div>
-                            </div>
-                        )
-                    })}
-                </div>
-            ))}
+                                        }
+                                    />
+                                )
+                            })}
+                        </div>
+                    </div>
+                )
+            })}
         </Card>
     )
 }
