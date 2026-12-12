@@ -1,23 +1,44 @@
+import { toLocalIsoDate, type CalendarTask } from '@workspace/lib'
 import { requireUser } from '@/lib/auth'
-import { Card, CardContent } from '@workspace/ui/components/card'
+import { listAllTasksForUser } from '@/lib/task-queries'
+import { StatsCards } from '@/components/dashboard/stats-cards'
+import { UpcomingTasks } from '@/components/dashboard/upcoming-tasks'
+import { WeekStrip } from '@/components/dashboard/week-strip'
+import {
+    getCurrentWeekDays,
+    getDashboardStats,
+    getUpcomingTasks,
+    getWeekDayCounts,
+} from '@/components/dashboard/dashboard-stats'
 
 export default async function DashboardPage() {
-    await requireUser('/dashboard')
+    const user = await requireUser('/dashboard')
+
+    // «Сегодня» — локальная дата пользователя, неделя текущая (Пн–Вс).
+    const todayIso = toLocalIsoDate(new Date())
+
+    let tasks: CalendarTask[] = []
+    try {
+        tasks = await listAllTasksForUser(user.id)
+    } catch {
+        tasks = []
+    }
+
+    const stats = getDashboardStats(tasks, todayIso)
+    const upcomingTasks = getUpcomingTasks(tasks, todayIso)
+    const weekDays = getWeekDayCounts(tasks, getCurrentWeekDays(todayIso))
 
     return (
-        <div className="flex flex-col gap-6">
-            <div className="flex flex-col gap-2">
-                <h1 className="font-heading text-3xl font-semibold tracking-tight">
-                    Календарь заданий
-                </h1>
-            </div>
-            <Card>
-                <CardContent>
-                    <p className="text-sm text-muted-foreground">
-                        Календарь, задания и дедлайны появятся в следующих задачах.
-                    </p>
-                </CardContent>
-            </Card>
+        <div className="flex flex-col gap-8">
+            <h1 className="font-heading text-3xl font-semibold tracking-tight">
+                Привет, {user.name}!
+            </h1>
+
+            <StatsCards stats={stats} />
+
+            <UpcomingTasks tasks={upcomingTasks} />
+
+            <WeekStrip days={weekDays} todayIso={todayIso} />
         </div>
     )
 }
