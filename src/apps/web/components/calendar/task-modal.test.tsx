@@ -1,0 +1,184 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { CalendarTask } from '@workspace/lib'
+
+const { routerMock, deleteTaskActionMock, updateTaskActionMock } = vi.hoisted(() => ({
+    routerMock: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() },
+    deleteTaskActionMock: vi.fn(),
+    updateTaskActionMock: vi.fn(),
+}))
+
+vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
+
+vi.mock('next/image', () => ({
+    default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
+}))
+
+vi.mock('@remixicon/react', () => ({
+    RiAlertLine: () => <svg aria-hidden />,
+    RiArrowDownLine: () => <svg aria-hidden />,
+    RiArrowLeftLine: () => <svg aria-hidden />,
+    RiCloseLine: () => <svg aria-hidden />,
+    RiDeleteBin6Line: () => <svg aria-hidden />,
+    RiEditLine: () => <svg aria-hidden />,
+    RiExternalLinkLine: () => <svg aria-hidden />,
+    RiSendPlane2Line: () => <svg aria-hidden />,
+    RiSparkling2Line: () => <svg aria-hidden />,
+}))
+
+vi.mock('@/actions/task', () => ({
+    deleteTaskAction: deleteTaskActionMock,
+    updateTaskAction: updateTaskActionMock,
+    createTaskAction: vi.fn(),
+    updateTaskPeriodAction: vi.fn(),
+    getTasksAction: vi.fn(),
+}))
+
+import { TaskModal } from './task-modal'
+
+const TASK: CalendarTask = {
+    id: 't1',
+    title: 'Контрольная работа',
+    description: 'Подготовиться к контрольной',
+    startDate: '2026-12-04',
+    endDate: '2026-12-06',
+}
+
+function emptyHistory() {
+    return new Response(JSON.stringify({ taskId: TASK.id, chatId: null, messages: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+    })
+}
+
+function renderModal() {
+    const onClose = vi.fn()
+    const onSaved = vi.fn()
+    const onDeleted = vi.fn()
+    render(
+        <TaskModal
+            task={TASK}
+            todayIso="2026-12-05"
+            onClose={onClose}
+            onSaved={onSaved}
+            onDeleted={onDeleted}
+        />
+    )
+    return { onClose, onSaved, onDeleted }
+}
+
+beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(emptyHistory()))
+})
+
+afterEach(() => {
+    vi.unstubAllGlobals()
+})
+
+describe('Единое модальное окно задачи', () => {
+    it('должен открывать окно шириной 70–80% вьюпорта с информацией и открытым чатом', async () => {
+        // Дано/Когда: студент открыл задачу из календаря на десктопе
+        renderModal()
+
+        // Тогда: окно широкое, слева информация, справа сразу открыт чат
+        const dialog = document.querySelector('[data-task-modal]')
+        expect(dialog).not.toBeNull()
+        expect(dialog?.className).toContain('sm:w-[75vw]')
+
+        expect(screen.getByText('Контрольная работа')).toBeInTheDocument()
+        expect(screen.getByText('Подготовиться к контрольной')).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: 'ИИ-помощник' })).toBeInTheDocument()
+        expect(fetch).toHaveBeenCalledWith(
+            `/api/ai/chat?taskId=${TASK.id}`,
+            expect.objectContaining({ method: 'GET' })
+        )
+        await screen.findByText('Пока нет сообщений')
+    })
+
+    it('должен открывать редактирование в левой колонке без второго модального окна', async () => {
+        // Дано: модальное окно задачи открыто
+        renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Когда: пользователь нажимает «Редактировать»
+        fireEvent.click(screen.getByRole('button', { name: 'Редактировать' }))
+
+        // Тогда: форма встроена в окно, второго модального окна нет
+        expect(
+            screen.getByRole('heading', { name: 'Редактировать задачу' })
+        ).toBeInTheDocument()
+        expect(document.querySelectorAll('[data-slot="dialog-content"]')).toHaveLength(1)
+        expect(screen.getByLabelText('Название')).toHaveValue('Контрольная работа')
+    })
+
+    it('должен после сохранения показывать обновлённые данные и сохранять чат доступным', async () => {
+        // Дано: открыто встроенное редактирование
+        updateTaskActionMock.mockResolvedValue({
+            ok: true,
+            task: { ...TASK, title: 'Контрольная работа (новое)' },
+        })
+        const { onSaved } = renderModal()
+        await screen.findByText('Пока нет сообщений')
+        fireEvent.click(screen.getByRole('button', { name: 'Редактировать' }))
+
+        // Когда: пользователь меняет название и сохраняет
+        fireEvent.change(screen.getByLabelText('Название'), {
+            target: { value: 'Контрольная работа (новое)' },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+        // Тогда: данные обновились, чат остался, наружу передана новая задача
+        expect(
+            await screen.findByRole('heading', { name: 'Контрольная работа (новое)' })
+        ).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: 'ИИ-помощник' })).toBeInTheDocument()
+        expect(onSaved).toHaveBeenCalledWith({
+            ...TASK,
+            title: 'Контрольная работа (новое)',
+        })
+    })
+
+    it('должен удалять задачу после подтверждения и закрывать окно', async () => {
+        // Дано: модальное окно задачи открыто, удаление на сервере успешно
+        deleteTaskActionMock.mockResolvedValue({ ok: true, message: 'Задача удалена' })
+        const { onDeleted, onClose } = renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Когда: пользователь нажимает «Удалить» и подтверждает
+        fireEvent.click(screen.getByRole('button', { name: 'Удалить' }))
+        const confirm = document.querySelector('[data-slot="alert-dialog-content"]')
+        expect(confirm).not.toBeNull()
+        fireEvent.click(within(confirm as HTMLElement).getByRole('button', { name: 'Удалить' }))
+
+        // Тогда: задача удалена, окно закрывается
+        await waitFor(() => expect(deleteTaskActionMock).toHaveBeenCalledWith({ id: TASK.id }))
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(TASK.id))
+        await waitFor(() => expect(onClose).toHaveBeenCalled())
+    })
+
+    it('должен закрываться по крестику', async () => {
+        // Дано: модальное окно задачи открыто
+        const { onClose } = renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Когда: пользователь нажимает крестик окна
+        fireEvent.click(screen.getByRole('button', { name: 'Закрыть окно задачи' }))
+
+        // Тогда: окно просит родителя закрыться
+        expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('должен закрывать окно и вести на полную страницу задачи по «Открыть страницу»', async () => {
+        // Дано: модальное окно задачи открыто
+        const { onClose } = renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Когда: пользователь нажимает «Открыть страницу»
+        fireEvent.click(screen.getByRole('button', { name: 'Открыть страницу' }))
+
+        // Тогда: окно закрывается и происходит переход на /tasks/{id}
+        expect(onClose).toHaveBeenCalledTimes(1)
+        expect(routerMock.push).toHaveBeenCalledWith(`/tasks/${TASK.id}`)
+    })
+})

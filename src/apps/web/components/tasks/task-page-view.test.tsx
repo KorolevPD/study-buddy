@@ -19,6 +19,7 @@ vi.mock('@remixicon/react', () => ({
     RiCloseLine: () => <svg aria-hidden />,
     RiDeleteBin6Line: () => <svg aria-hidden />,
     RiEditLine: () => <svg aria-hidden />,
+    RiExternalLinkLine: () => <svg aria-hidden />,
     RiInformationLine: () => <svg aria-hidden />,
     RiSendPlane2Line: () => <svg aria-hidden />,
     RiSparkling2Line: () => <svg aria-hidden />,
