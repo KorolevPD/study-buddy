@@ -163,7 +163,7 @@ export function CalendarView({
         void persistDates(task, dates)
     }
 
-    const selectedDayTasks = getTasksForDay(tasks, selectedDate)
+    const selectedDayTasks = getTasksForDay(tasks, selectedDate, todayIso)
 
     function handleDayClick(iso: string) {
         setSelectedDate(iso)
@@ -314,7 +314,7 @@ export function CalendarView({
                 <DayDialog
                     key={dayDialog.date}
                     dateIso={dayDialog.date}
-                    tasks={getTasksForDay(tasks, dayDialog.date)}
+                    tasks={getTasksForDay(tasks, dayDialog.date, todayIso)}
                     todayIso={todayIso}
                     onClose={() => setDayDialog(null)}
                     onSaved={applyTask}

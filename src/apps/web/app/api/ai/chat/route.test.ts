@@ -202,25 +202,32 @@ describe('POST /api/ai/chat: валидация и лимиты', () => {
     })
 
     it('должен отвечать 429 с временем сброса при исчерпанном дневном лимите UTC', async () => {
-        // Дано: дневной лимит израсходован
+        // Дано: дневной лимит израсходован, «сейчас» — 5 декабря 2026, 12:00 UTC
+        // Часы зафиксированы: ожидаемое время сброса не должно зависеть от даты запуска.
+        vi.useFakeTimers({ toFake: ['Date'] })
+        vi.setSystemTime(new Date('2026-12-05T12:00:00.000Z'))
         prismaMock.aIMessage.aggregate.mockResolvedValue({
             _sum: { tokensUsed: 100_000 },
         })
 
-        // Когда: приходит новое сообщение
-        const response = await POST(postRequest(VALID_BODY))
+        try {
+            // Когда: приходит новое сообщение
+            const response = await POST(postRequest(VALID_BODY))
 
-        // Тогда: 429 с resetAt, провайдер не вызывается
-        expect(response.status).toBe(429)
-        expect(await response.json()).toMatchObject({
-            error: {
-                code: 'daily_limit',
-                resetAt: '2026-12-06T00:00:00.000Z',
-                limit: 100_000,
-            },
-        })
-        expect(provider.chat).not.toHaveBeenCalled()
-        expect(prismaMock.aIMessage.create).not.toHaveBeenCalled()
+            // Тогда: 429 с resetAt, провайдер не вызывается
+            expect(response.status).toBe(429)
+            expect(await response.json()).toMatchObject({
+                error: {
+                    code: 'daily_limit',
+                    resetAt: '2026-12-06T00:00:00.000Z',
+                    limit: 100_000,
+                },
+            })
+            expect(provider.chat).not.toHaveBeenCalled()
+            expect(prismaMock.aIMessage.create).not.toHaveBeenCalled()
+        } finally {
+            vi.useRealTimers()
+        }
     })
 })
 

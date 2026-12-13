@@ -40,6 +40,34 @@ function dayTask(id: string, title: string, iso: string): CalendarTask {
     return { id, title, description: null, startDate: iso, endDate: iso }
 }
 
+/**
+ * Три пересекающиеся задачи с приоритетами 10 (красная), 5 (жёлтая) и 2 (зелёная).
+ * Сегодня — 4 декабря 2026, все три задачи включают этот день.
+ */
+const PRIORITY_TASKS: CalendarTask[] = [
+    {
+        id: 'red',
+        title: 'Красная',
+        description: null,
+        startDate: '2026-12-02',
+        endDate: '2026-12-04',
+    },
+    {
+        id: 'yellow',
+        title: 'Жёлтая',
+        description: null,
+        startDate: '2026-12-03',
+        endDate: '2026-12-06',
+    },
+    {
+        id: 'green',
+        title: 'Зелёная',
+        description: null,
+        startDate: '2026-11-30',
+        endDate: '2026-12-31',
+    },
+]
+
 function renderGrid(
     tasks: CalendarTask[] = [],
     handlers: {
@@ -98,7 +126,7 @@ describe('Задачи и утилиты календаря', () => {
         ]
 
         // Когда: для дня 4 декабря выбираются задачи
-        const result = getTasksForDay(tasks, '2026-12-04')
+        const result = getTasksForDay(tasks, '2026-12-04', '2026-12-04')
 
         // Тогда: попадает только задача, чей период включает этот день
         expect(result.map((task) => task.id)).toEqual(['b'])
@@ -112,10 +140,10 @@ describe('Задачи и утилиты календаря', () => {
         }
 
         // Когда/Тогда: задача находится в каждом дне периода
-        expect(getTasksForDay([task], '2026-12-02')).toHaveLength(1)
-        expect(getTasksForDay([task], '2026-12-03')).toHaveLength(1)
-        expect(getTasksForDay([task], '2026-12-04')).toHaveLength(1)
-        expect(getTasksForDay([task], '2026-12-05')).toHaveLength(0)
+        expect(getTasksForDay([task], '2026-12-02', '2026-12-04')).toHaveLength(1)
+        expect(getTasksForDay([task], '2026-12-03', '2026-12-04')).toHaveLength(1)
+        expect(getTasksForDay([task], '2026-12-04', '2026-12-04')).toHaveLength(1)
+        expect(getTasksForDay([task], '2026-12-05', '2026-12-04')).toHaveLength(0)
     })
 
     it('должен склонять подпись счётчика задач', () => {
@@ -323,6 +351,37 @@ describe('Сетка календаря', () => {
             'red'
         )
     })
+
+    it('должен располагать дорожки задач сверху вниз по приоритету', () => {
+        // Дано: три пересекающиеся задачи с приоритетами 10, 5 и 2
+        const { container } = renderGrid(PRIORITY_TASKS)
+
+        // Когда: считываются отрезки первой недели декабрьской сетки
+        const firstWeek = container.querySelectorAll('[data-week-row]')[0]
+        const cards = Array.from(firstWeek?.querySelectorAll('[data-task-id]') ?? [])
+
+        // Тогда: на верхней дорожке самая приоритетная задача, ниже — по убыванию
+        expect(cards.map((card) => card.getAttribute('data-task-id'))).toEqual([
+            'red',
+            'yellow',
+            'green',
+        ])
+        expect(cards.map((card) => card.getAttribute('data-lane'))).toEqual(['0', '1', '2'])
+    })
+
+    it('не должен накладывать пересекающиеся отрезки друг на друга', () => {
+        // Дано: три задачи, попарно перекрывающиеся по дням
+        const { container } = renderGrid(PRIORITY_TASKS)
+
+        // Когда: сравниваются дорожки всех отрезков первой недели
+        const firstWeek = container.querySelectorAll('[data-week-row]')[0]
+        const lanes = Array.from(firstWeek?.querySelectorAll('[data-task-id]') ?? []).map((card) =>
+            card.getAttribute('data-lane')
+        )
+
+        // Тогда: у каждого отрезка своя дорожка — перекрытий нет
+        expect(new Set(lanes).size).toBe(lanes.length)
+    })
 })
 
 describe('Мобильный вид ячейки дня', () => {
@@ -345,6 +404,21 @@ describe('Мобильный вид ячейки дня', () => {
         const day = container.querySelector('[data-day="2026-12-04"]')
         const indicators = day?.querySelectorAll('[data-mobile-indicators] [data-indicator]')
         expect(indicators).toHaveLength(2)
+    })
+
+    it('должен показывать точки-индикаторы в порядке приоритета', () => {
+        // Дано: три задачи одного дня с приоритетами 10, 5 и 2
+        const { container } = renderGrid(PRIORITY_TASKS)
+
+        // Когда: считываются точки-индикаторы ячейки 4 декабря
+        const day = container.querySelector('[data-day="2026-12-04"]')
+        const dots = Array.from(day?.querySelectorAll('[data-mobile-indicators] [data-indicator]') ?? [])
+
+        // Тогда: сначала красная точка, затем жёлтая, затем зелёная
+        expect(dots).toHaveLength(3)
+        expect(dots[0]?.className).toContain('bg-destructive')
+        expect(dots[1]?.className).toContain('bg-chart-1')
+        expect(dots[2]?.className).toContain('bg-primary')
     })
 
     it('должен показывать бейдж 4+ на мобильном при четырёх и более задачах', () => {

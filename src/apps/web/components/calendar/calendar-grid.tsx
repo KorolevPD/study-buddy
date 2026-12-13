@@ -400,7 +400,7 @@ export function CalendarGrid({
             </div>
 
             {grid.weeks.map((week) => {
-                const { segments, laneCount } = layoutWeek(week, displayTasks)
+                const { segments, laneCount } = layoutWeek(week, displayTasks, todayIso)
                 const rowHeight = Math.max(
                     MIN_ROW_HEIGHT,
                     WEEK_HEADER_HEIGHT + Math.max(1, laneCount) * LANE_HEIGHT + 10
@@ -421,7 +421,7 @@ export function CalendarGrid({
                                 const outside = !isDateInMonth(iso, year, month)
                                 const today = iso === todayIso
                                 const selected = iso === selectedDate
-                                const dayTasks = getTasksForDay(displayTasks, iso)
+                                const dayTasks = getTasksForDay(displayTasks, iso, todayIso)
                                 const overflow = dayTasks.length >= 4
 
                                 return (

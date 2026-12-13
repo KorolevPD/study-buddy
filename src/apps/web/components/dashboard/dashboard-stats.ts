@@ -4,7 +4,6 @@ import {
     parseIsoDate,
     type CalendarTask,
 } from '@workspace/lib'
-import { getTasksForDay } from '../calendar/calendar-layout'
 
 /** Сколько ближайших задач показывать в блоке «Ближайшие задачи». */
 export const UPCOMING_TASKS_LIMIT = 5
@@ -92,5 +91,10 @@ export function getWeekDayCounts(
     tasks: readonly CalendarTask[],
     days: readonly string[]
 ): WeekDayCount[] {
-    return days.map((iso) => ({ iso, count: getTasksForDay(tasks, iso).length }))
+    // Счётчику нужен только факт пересечения с днём, поэтому порядок задач
+    // календаря (по приоритету) здесь не применяется.
+    return days.map((iso) => ({
+        iso,
+        count: tasks.filter((task) => isTaskActiveOnDay(task, iso)).length,
+    }))
 }
