@@ -43,6 +43,20 @@ export async function listTasksForUser(
 }
 
 /**
+ * Все задачи пользователя без ограничения по диапазону дат — для дашборда.
+ * Нужны и прошедшие задачи (статистика «всего»/«просрочено»), и будущие.
+ * Чужие задачи не возвращаются: фильтр по `userId` обязателен.
+ */
+export async function listAllTasksForUser(userId: string): Promise<CalendarTask[]> {
+    const tasks = await prisma.task.findMany({
+        where: { userId },
+        orderBy: [{ endDate: 'asc' }, { startDate: 'asc' }, { createdAt: 'asc' }],
+    })
+
+    return tasks.map(toCalendarTask)
+}
+
+/**
  * Задача по `id` с обязательной проверкой владельца.
  * Чужая или несуществующая задача не возвращается (`null`), поэтому
  * вызывающий код не раскрывает данные чужих задач.
