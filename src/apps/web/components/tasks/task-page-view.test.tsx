@@ -136,4 +136,36 @@ describe('Полноценная страница задания', () => {
         await waitFor(() => expect(deleteTaskActionMock).toHaveBeenCalledWith({ id: TASK.id }))
         await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith('/calendar'))
     })
+
+    it('должен показывать в блоке информации только иконки «Редактировать» и «Удалить»', async () => {
+        // Дано/Когда: открыта страница задания
+        renderPage()
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: действия — иконки без текста, а кнопок «Открыть страницу» и «Закрыть» нет
+        const edit = screen.getByRole('button', { name: 'Редактировать' })
+        const remove = screen.getByRole('button', { name: 'Удалить' })
+        expect(edit.textContent).toBe('')
+        expect(remove.textContent).toBe('')
+        expect(edit).toHaveClass('size-8')
+        expect(remove).toHaveClass('size-8')
+        expect(
+            screen.queryByRole('button', { name: 'Открыть страницу' })
+        ).not.toBeInTheDocument()
+        expect(
+            screen.queryByRole('button', { name: 'Закрыть окно задачи' })
+        ).not.toBeInTheDocument()
+    })
+
+    it('должен сохранять кнопку закрытия панели ИИ на странице задания', async () => {
+        // Дано/Когда: открыта страница задания
+        renderPage()
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: крестик панели ИИ остаётся и возвращает в календарь
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Закрыть панель ИИ-помощника' })
+        )
+        expect(routerMock.push).toHaveBeenCalledWith('/calendar')
+    })
 })

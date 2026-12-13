@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CalendarTask } from '@workspace/lib'
-import { RiArrowLeftLine, RiCloseLine } from '@remixicon/react'
+import { RiArrowLeftLine, RiCloseLine, RiExternalLinkLine } from '@remixicon/react'
 import { Button } from '@workspace/ui/components/button'
 import {
     Dialog,
@@ -12,6 +12,7 @@ import {
 } from '@workspace/ui/components/dialog'
 
 import { AIChatPanel } from '../ai/chat-panel'
+import { IconActionButton } from '../common/icon-action-button'
 import { TaskInfo } from '../tasks/task-info'
 import { DeleteTaskDialog } from './task-delete-dialog'
 import { TaskForm } from './task-form'
@@ -74,16 +75,18 @@ export function TaskModal({
                     data-task-modal
                     className="sm:h-[85vh] sm:w-[75vw] sm:max-w-[75vw] sm:overflow-hidden sm:p-0"
                 >
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Закрыть окно задачи"
-                        className="absolute right-3 top-3 z-10"
-                        onClick={onClose}
-                    >
-                        <RiCloseLine aria-hidden="true" />
-                    </Button>
+                    <div className="absolute end-3 top-3 z-10 flex gap-1">
+                        <IconActionButton
+                            label="Открыть страницу"
+                            icon={<RiExternalLinkLine aria-hidden="true" />}
+                            onClick={handleOpenPage}
+                        />
+                        <IconActionButton
+                            label="Закрыть окно задачи"
+                            icon={<RiCloseLine aria-hidden="true" />}
+                            onClick={onClose}
+                        />
+                    </div>
 
                     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
                         {/* Левая колонка: информация о задаче и команды либо форма редактирования. */}
@@ -121,19 +124,18 @@ export function TaskModal({
                                     }
                                     onEdit={() => setIsEditing(true)}
                                     onDelete={() => setIsDeleting(true)}
-                                    onOpenPage={handleOpenPage}
                                 />
                             )}
                         </div>
 
-                        {/* Правая колонка: ИИ-чат открыт сразу. */}
-                        <div className="flex min-h-0 min-w-0 flex-1 flex-col p-4 md:p-5">
+                        {/* Правая колонка: ИИ-чат без внешней обёртки, вплотную к краям окна. */}
+                        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                             <AIChatPanel
                                 layout="page"
+                                seamless
                                 taskId={task.id}
                                 taskTitle={task.title}
                                 description={task.description ?? null}
-                                onClose={onClose}
                             />
                         </div>
                     </div>
