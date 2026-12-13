@@ -326,3 +326,76 @@ describe('Перетаскивание задачи на календаре', ()
         rectSpy.mockRestore()
     })
 })
+
+describe('Порядок задач по приоритету', () => {
+    /** Три задачи одного дня с приоритетами 10 (красная), 5 (жёлтая) и 2 (зелёная). */
+    const PRIORITY_TASKS = [
+        {
+            id: 'red',
+            title: 'Красная',
+            description: null,
+            startDate: '2026-12-02',
+            endDate: '2026-12-04',
+        },
+        {
+            id: 'yellow',
+            title: 'Жёлтая',
+            description: null,
+            startDate: '2026-12-03',
+            endDate: '2026-12-06',
+        },
+        {
+            id: 'green',
+            title: 'Зелёная',
+            description: null,
+            startDate: '2026-11-30',
+            endDate: '2026-12-31',
+        },
+    ]
+
+    it('должен показывать в окне дня тот же порядок, что и в сетке', () => {
+        // Дано: три задачи одного дня с приоритетами 10, 5 и 2
+        const { container } = renderView({ initialTasks: PRIORITY_TASKS })
+
+        // Когда: считывается порядок дорожек в первой неделе сетки
+        const firstWeek = container.querySelectorAll('[data-week-row]')[0]
+        const gridOrder = Array.from(firstWeek?.querySelectorAll('[data-task-id]') ?? []).map(
+            (card) => card.getAttribute('data-task-id')
+        )
+
+        // Тогда: в сетке сверху вниз — по приоритету
+        expect(gridOrder).toEqual(['red', 'yellow', 'green'])
+
+        // Когда: пользователь открывает окно дня 4 декабря
+        fireEvent.click(container.querySelector('[data-day="2026-12-04"]') as HTMLElement)
+        const dialog = document.querySelector('[data-day-dialog]') as HTMLElement
+        const dialogOrder = Array.from(
+            dialog.querySelectorAll('[data-slot="day-task-list"] li button')
+        ).map((item) => item.textContent?.trim())
+
+        // Тогда: порядок в окне дня совпадает с порядком в сетке
+        expect(dialogOrder).toEqual(['Красная', 'Жёлтая', 'Зелёная'])
+    })
+
+    it('должен показывать задачи выбранного дня на мобильном в порядке приоритета', async () => {
+        // Дано: мобильный экран и три задачи одного дня с разными приоритетами
+        stubViewport(false)
+        const { container } = renderView({ initialTasks: PRIORITY_TASKS })
+        await waitFor(() =>
+            expect(document.querySelector('[data-calendar-mode]')).toHaveAttribute(
+                'data-calendar-mode',
+                'mobile'
+            )
+        )
+
+        // Когда: пользователь выбирает 4 декабря
+        fireEvent.click(container.querySelector('[data-day="2026-12-04"]') as HTMLElement)
+
+        // Тогда: в мобильном списке задачи идут по приоритету
+        const list = screen.getByRole('region', { name: 'Задачи выбранного дня' })
+        const items = Array.from(list.querySelectorAll('ul li')).map((item) =>
+            item.textContent?.trim()
+        )
+        expect(items).toEqual(['Красная', 'Жёлтая', 'Зелёная'])
+    })
+})

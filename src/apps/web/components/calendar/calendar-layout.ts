@@ -1,4 +1,4 @@
-import { addDays, compareIsoDates, type CalendarTask } from '@workspace/lib'
+import { addDays, calculateTaskPriority, type CalendarTask } from '@workspace/lib'
 
 /** Новый период задачи после перетаскивания за тело. */
 export interface TaskDateRange {
@@ -78,11 +78,45 @@ export interface WeekLayout {
 }
 
 /**
+ * Единое правило порядка задач в календаре: приоритет по убыванию (10 → 1),
+ * при равном приоритете — название по алфавиту в русской локали, затем `id`.
+ *
+ * Приоритет пересчитывается от текущей даты (`calculateTaskPriority`), поэтому
+ * порядок зависит от «сегодня» и меняется день ото дня. Дата начала на порядок
+ * не влияет. Явный tie-breaker по `id` нужен, чтобы при полном совпадении
+ * приоритета и названия порядок не зависел от исходного массива.
+ */
+export function compareTasksByPriority(
+    a: CalendarTask,
+    b: CalendarTask,
+    todayIso: string
+): number {
+    const byPriority =
+        calculateTaskPriority(b.startDate, b.endDate, todayIso) -
+        calculateTaskPriority(a.startDate, a.endDate, todayIso)
+    if (byPriority !== 0) return byPriority
+
+    const byTitle = a.title.localeCompare(b.title, 'ru')
+    if (byTitle !== 0) return byTitle
+
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+}
+
+/**
  * Раскладывает задачи недели по дорожкам (lanes) так, чтобы пересекающиеся
  * по дням отрезки не накладывались друг на друга. Задача, выходящая за границы
  * недели, обрезается по её краю.
+ *
+ * Порядок дорожек сверху вниз — тот же, что и порядок задач в списках:
+ * сначала более приоритетные, при равенстве — по названию. Раскладка жадно
+ * кладёт отрезок в первую свободную дорожку, поэтому из двух пересекающихся
+ * отрезков более приоритетный всегда оказывается выше.
  */
-export function layoutWeek(week: readonly string[], tasks: readonly CalendarTask[]): WeekLayout {
+export function layoutWeek(
+    week: readonly string[],
+    tasks: readonly CalendarTask[],
+    todayIso: string
+): WeekLayout {
     if (week.length === 0) return { segments: [], laneCount: 0 }
 
     const weekStart = week[0]
@@ -106,12 +140,7 @@ export function layoutWeek(week: readonly string[], tasks: readonly CalendarTask
             (segment) =>
                 segment.startCol >= 0 && segment.endCol >= 0 && segment.startCol <= segment.endCol
         )
-        .sort(
-            (a, b) =>
-                a.startCol - b.startCol ||
-                b.endCol - a.endCol ||
-                a.task.title.localeCompare(b.task.title, 'ru')
-        )
+        .sort((a, b) => compareTasksByPriority(a.task, b.task, todayIso))
 
     const laneEnds: number[] = []
     const segments: WeekSegment[] = candidates.map((segment) => {
@@ -129,16 +158,17 @@ export function layoutWeek(week: readonly string[], tasks: readonly CalendarTask
 }
 
 /**
- * Задачи, пересекающиеся с указанным днём, в стабильном порядке:
- * сначала по дате начала, затем по названию.
+ * Задачи, пересекающиеся с указанным днём, в порядке календаря:
+ * сначала по приоритету (10 → 1), при равенстве — по названию.
  */
-export function getTasksForDay(tasks: readonly CalendarTask[], iso: string): CalendarTask[] {
+export function getTasksForDay(
+    tasks: readonly CalendarTask[],
+    iso: string,
+    todayIso: string
+): CalendarTask[] {
     return tasks
         .filter((task) => task.startDate <= iso && task.endDate >= iso)
-        .sort(
-            (a, b) =>
-                compareIsoDates(a.startDate, b.startDate) || a.title.localeCompare(b.title, 'ru')
-        )
+        .sort((a, b) => compareTasksByPriority(a, b, todayIso))
 }
 
 /** Склонение счётчика задач: «1 задача», «4 задачи», «5 задач». */
