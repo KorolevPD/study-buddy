@@ -399,3 +399,42 @@ describe('Порядок задач по приоритету', () => {
         expect(items).toEqual(['Красная', 'Жёлтая', 'Зелёная'])
     })
 })
+
+describe('Открытие календаря на выбранном дне', () => {
+    it('должен выделять день из URL и показывать его задачи на мобильном', async () => {
+        // Дано: мобильный экран, переход на 10 декабря
+        stubViewport(false)
+        const task = {
+            id: 't2',
+            title: 'Задача на десятое',
+            description: null,
+            startDate: '2026-12-10',
+            endDate: '2026-12-10',
+        }
+        const { container } = render(
+            <CalendarView
+                initialYear={2026}
+                initialMonth={11}
+                todayIso="2026-12-04"
+                initialSelectedDate="2026-12-10"
+                initialTasks={[task]}
+            />
+        )
+        await waitFor(() =>
+            expect(document.querySelector('[data-calendar-mode]')).toHaveAttribute(
+                'data-calendar-mode',
+                'mobile'
+            )
+        )
+
+        // Тогда: выбран именно 10-й день, под календарём — его задачи
+        expect(container.querySelector('[data-day="2026-12-10"]')).toHaveAttribute(
+            'data-selected',
+            'true'
+        )
+        const list = screen.getByRole('region', { name: 'Задачи выбранного дня' })
+        expect(
+            within(list).getByRole('button', { name: /Задача на десятое/ })
+        ).toBeInTheDocument()
+    })
+})

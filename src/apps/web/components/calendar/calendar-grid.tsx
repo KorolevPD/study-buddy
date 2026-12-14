@@ -24,6 +24,10 @@ import {
     type TaskDateRange,
     type WeekSegment,
 } from './calendar-layout'
+import {
+    PRIORITY_SEGMENT_TONE as PRIORITY_TONE,
+    PRIORITY_SOLID_TONE as DOT_TONE,
+} from './priority-tone'
 
 /** Высота шапки дня над дорожками задач (номер дня и кнопка «+»). */
 const WEEK_HEADER_HEIGHT = 30
@@ -35,22 +39,9 @@ const MIN_ROW_HEIGHT = 96
 const DRAG_THRESHOLD = 4
 
 /**
- * Цвета отрезка задачи по её приоритету.
- * Выражены через семантические токены: красный — `destructive`,
- * жёлтый — `chart-1`, зелёный — `primary`.
+ * Цвета отрезка задачи по её приоритету и точки-индикатора берутся из
+ * единой палитры `priority-tone`, чтобы совпадать с дашбордом.
  */
-const PRIORITY_TONE: Record<TaskPriorityColor, string> = {
-    red: 'border-destructive/40 bg-destructive/15 text-destructive',
-    yellow: 'border-chart-1/60 bg-chart-1/20 text-foreground',
-    green: 'border-primary/20 bg-primary/10 text-primary',
-}
-
-/** Цвет точки-индикатора на мобильном. */
-const DOT_TONE: Record<TaskPriorityColor, string> = {
-    red: 'bg-destructive',
-    yellow: 'bg-chart-1',
-    green: 'bg-primary',
-}
 
 export type TaskResizeEdge = 'start' | 'end'
 
