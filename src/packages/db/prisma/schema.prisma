@@ -28,17 +28,61 @@ model User {
   passwordHash  String
   name          String
   role          Role     @default(STUDENT)
-  avatarUrl     String?
+  // Аватар хранится в БД (Issue #56): байты, MIME-тип и версия для URL.
+  avatarData      Bytes?
+  avatarMimeType  String?
+  avatarUpdatedAt DateTime?
   groupId       String?
+  programId     String?
   pointsBalance Int      @default(0)
+  mustChangePassword Boolean @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   passwordResetTokens PasswordResetToken[]
   tasks               Task[]
   aiChats             AIChat[]
+  program             StudyProgram?        @relation(fields: [programId], references: [id], onDelete: SetNull)
 
   @@index([groupId])
+  @@index([programId])
+}
+
+// Образовательная программа УрФУ, загруженная из каталога (Issue #54).
+// Уникальный ключ — id программы на сайте УрФУ (urfuId): код направления не уникален.
+model StudyProgram {
+  id            String   @id @default(cuid())
+  urfuId        String   @unique
+  directionCode String
+  programName   String
+  directionName String
+  year          Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  documents ProgramDocument[]
+  users     User[]
+
+  @@index([directionCode])
+  @@index([year])
+}
+
+// Документ программы: PDF, скачанный со страницы документов УрФУ и сохранённый в БД.
+// Уникальность — по паре «программа + путь источника»: повторное скачивание перезаписывает запись.
+// `data` = null у записей, созданных до Issue #56: такие файлы нужно скачать заново.
+model ProgramDocument {
+  id          String       @id @default(cuid())
+  programId   String
+  program     StudyProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  title       String
+  sourcePath  String
+  sizeBytes   Int?
+  data        Bytes?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([programId, sourcePath])
+  @@index([programId])
 }
 
 model Task {

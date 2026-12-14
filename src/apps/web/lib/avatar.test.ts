@@ -24,7 +24,7 @@ describe('Валидация файла аватара', () => {
         expect(result).toEqual({ ok: false, message: AVATAR_TYPE_ERROR })
     })
 
-    it('должен отклонять файл больше 2 МБ', () => {
+    it('должен отклонять файл больше 5 МБ', () => {
         // Дано/Когда: размер превышает лимит
         const result = validateAvatarFile({ type: 'image/png', size: AVATAR_MAX_SIZE_BYTES + 1 })
 
@@ -40,7 +40,7 @@ describe('Валидация файла аватара', () => {
         expect(result).toEqual({ ok: false, message: AVATAR_EMPTY_ERROR })
     })
 
-    it('должен принимать файл ровно 2 МБ', () => {
+    it('должен принимать файл ровно 5 МБ', () => {
         // Дано/Когда: размер равен границе лимита
         const result = validateAvatarFile({ type: 'image/jpeg', size: AVATAR_MAX_SIZE_BYTES })
 

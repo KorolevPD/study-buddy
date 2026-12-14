@@ -1,5 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalEnv": ["ADMIN_EMAIL", "ADMIN_PASSWORD"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

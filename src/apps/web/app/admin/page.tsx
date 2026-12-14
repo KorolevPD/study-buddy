@@ -20,11 +20,37 @@ export default async function AdminPage() {
             <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
                 {user.name}
                 <Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
-                Управление пользователями появится в следующих задачах.
             </p>
             <Card>
-                <CardContent>
-                    <p className="text-sm text-muted-foreground">Раздел пока пуст.</p>
+                <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-col gap-1">
+                        <h2 className="text-lg font-semibold">Пользователи</h2>
+                        <p className="text-sm text-muted-foreground">
+                            Список пользователей и смена ролей.
+                        </p>
+                    </div>
+                    <Link
+                        href="/admin/users"
+                        className={buttonVariants({ variant: 'default', size: 'sm' })}
+                    >
+                        Перейти
+                    </Link>
+                </CardContent>
+            </Card>
+            <Card>
+                <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-col gap-1">
+                        <h2 className="text-lg font-semibold">Образовательные программы</h2>
+                        <p className="text-sm text-muted-foreground">
+                            Загрузка каталога УрФУ и документов программ.
+                        </p>
+                    </div>
+                    <Link
+                        href="/admin/programs"
+                        className={buttonVariants({ variant: 'default', size: 'sm' })}
+                    >
+                        Перейти
+                    </Link>
                 </CardContent>
             </Card>
         </main>

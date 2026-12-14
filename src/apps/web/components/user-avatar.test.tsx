@@ -28,12 +28,12 @@ describe('Аватар пользователя', () => {
 
     it('должен показывать загруженное изображение с alt', () => {
         // Дано/Когда: у пользователя есть аватар
-        render(<UserAvatar name="Анна" avatarUrl="https://cdn.supabase.co/a.png" />)
+        render(<UserAvatar name="Анна" avatarUrl="/api/avatars/u1?v=1" />)
 
         // Тогда: отображается изображение с доступным alt
         expect(screen.getByAltText('Аватар Анна')).toHaveAttribute(
             'src',
-            'https://cdn.supabase.co/a.png'
+            '/api/avatars/u1?v=1'
         )
     })
 })

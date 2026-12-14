@@ -1,13 +1,39 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { AUTH_PAGES, canAccessPath, isProtectedPath } from '@workspace/lib'
+import {
+    AUTH_PAGES,
+    canAccessPath,
+    findAccessRule,
+    isProtectedPath,
+    ROUTES_AVAILABLE_TO_ALL_ROLES,
+} from '@workspace/lib'
+import type { Role } from '@workspace/db'
+import { prisma } from '@/lib/prisma'
 import { SESSION_COOKIE, verifySessionToken } from '@/lib/session'
 
 /**
- * В Next.js 16 файл `middleware.ts` переименован в `proxy.ts` (функциональность та же).
- * Здесь — оптимистичная проверка сессии и ролей по подписанной cookie.
- * Окончательная проверка выполняется на страницах и в Server Actions через БД.
+ * Роль в подписанной cookie может устареть: администратор только что изменил роль,
+ * а пользователь ещё не перелогинился. Для ролевых разделов берём актуальную роль
+ * из БД; при недоступности БД остаётся оптимистичная проверка по cookie.
  */
-export function proxy(request: NextRequest): NextResponse {
+async function resolveRole(userId: string, cookieRole: Role): Promise<Role> {
+    try {
+        const user = await prisma.user.findUnique({
+            where: { id: userId },
+            select: { role: true },
+        })
+        return user?.role ?? cookieRole
+    } catch {
+        return cookieRole
+    }
+}
+
+/**
+ * В Next.js 16 файл `middleware.ts` переименован в `proxy.ts` (функциональность та же).
+ * Здесь — оптимистичная проверка сессии и ролей; для ролевых разделов роль сверяется
+ * с БД, чтобы смена роли применялась без перелогина. Окончательная проверка выполняется
+ * на страницах и в Server Actions.
+ */
+export async function proxy(request: NextRequest): Promise<NextResponse> {
     const { pathname } = request.nextUrl
     const token = request.cookies.get(SESSION_COOKIE)?.value
     const session = verifySessionToken(token)
@@ -32,6 +58,19 @@ export function proxy(request: NextRequest): NextResponse {
         return response
     }
 
+    // Для ролевых разделов роль берём из БД: cookie могла устареть после смены роли.
+    const rule = findAccessRule(pathname)
+    const isRoleRestricted =
+        rule !== null && !ROUTES_AVAILABLE_TO_ALL_ROLES.includes(rule.prefix)
+
+    if (isRoleRestricted) {
+        const actualRole = await resolveRole(session.userId, session.role)
+        if (!canAccessPath(actualRole, pathname)) {
+            return NextResponse.redirect(new URL('/403', request.url))
+        }
+        return NextResponse.next()
+    }
+
     // Роль не подходит под матрицу доступа раздела.
     if (!canAccessPath(session.role, pathname)) {
         return NextResponse.redirect(new URL('/403', request.url))
@@ -48,6 +87,7 @@ export const config = {
         '/calendar/:path*',
         '/tasks/:path*',
         '/profile/:path*',
+        '/change-password',
         '/admin/:path*',
         '/teacher/:path*',
     ],

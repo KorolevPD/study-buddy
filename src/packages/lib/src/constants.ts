@@ -7,6 +7,14 @@ export const ROLES = {
 
 export type Role = typeof ROLES[keyof typeof ROLES]
 
+/** Человекочитаемые названия ролей — общие для сервера и клиента. */
+export const ROLE_LABELS: Record<Role, string> = {
+    ADMIN: 'Администратор',
+    TEACHER: 'Преподаватель',
+    HEADMAN: 'Староста',
+    STUDENT: 'Студент',
+}
+
 export const TASK_TYPES = {
     CONTROL: 'CONTROL',
     HOMEWORK: 'HOMEWORK',
@@ -26,8 +34,11 @@ export const AI_CHAT_HISTORY_LIMIT = 20
 /** Таймаут одного запроса к провайдеру ИИ. */
 export const AI_CHAT_TIMEOUT_MS = 60_000
 
-/** Максимальный размер загружаемого аватара — 2 МБ. */
-export const AVATAR_MAX_SIZE_BYTES = 2 * 1024 * 1024
+/** Максимальный размер загружаемого аватара — 5 МБ (Issue #56). */
+export const AVATAR_MAX_SIZE_BYTES = 5 * 1024 * 1024
+
+/** Максимальный размер PDF документа программы — 20 МБ (Issue #56). */
+export const PROGRAM_DOCUMENT_MAX_SIZE_BYTES = 20 * 1024 * 1024
 
 /** Поддерживаемые форматы изображений аватара. */
 export const AVATAR_ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const

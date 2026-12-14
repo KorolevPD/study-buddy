@@ -46,7 +46,7 @@ describe('Хедер защищённых страниц', () => {
         // Дано: у пользователя есть аватар
         requireUserMock.mockResolvedValue({
             ...BASE_USER,
-            avatarUrl: 'https://cdn.supabase.co/a.png',
+            avatarUrl: '/api/avatars/u1?v=1',
         })
 
         // Когда: рендерится layout раздела (dashboard)
@@ -56,7 +56,7 @@ describe('Хедер защищённых страниц', () => {
         // Тогда: в хедере отображается изображение аватара
         expect(screen.getByAltText('Аватар Анна')).toHaveAttribute(
             'src',
-            'https://cdn.supabase.co/a.png'
+            '/api/avatars/u1?v=1'
         )
     })
 

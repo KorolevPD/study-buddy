@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { Role } from '@workspace/db'
 import { prisma } from '@/lib/prisma'
+import { avatarUrlFor } from '@/lib/file-urls'
 import {
     SESSION_COOKIE,
     SESSION_MAX_AGE_SECONDS,
@@ -18,23 +19,25 @@ export interface SessionUser {
     role: Role
     avatarUrl: string | null
     groupId: string | null
+    programId: string | null
+    mustChangePassword: boolean
     pointsBalance: number
 }
 
-export const ROLE_LABELS: Record<Role, string> = {
-    ADMIN: 'Администратор',
-    TEACHER: 'Преподаватель',
-    HEADMAN: 'Староста',
-    STUDENT: 'Студент',
-}
+/** Страница обязательной смены пароля (bootstrap-админ, Issue #54). */
+export const CHANGE_PASSWORD_PATH = '/change-password'
+
+export { ROLE_LABELS } from '@workspace/lib'
 
 const USER_SELECT = {
     id: true,
     email: true,
     name: true,
     role: true,
-    avatarUrl: true,
+    avatarUpdatedAt: true,
     groupId: true,
+    programId: true,
+    mustChangePassword: true,
     pointsBalance: true,
 } as const
 
@@ -53,10 +56,14 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     const session = await getSession()
     if (!session) return null
 
-    return prisma.user.findUnique({
+    const user = await prisma.user.findUnique({
         where: { id: session.userId },
         select: USER_SELECT,
     })
+    if (!user) return null
+
+    const { avatarUpdatedAt, ...rest } = user
+    return { ...rest, avatarUrl: avatarUrlFor(user.id, avatarUpdatedAt) }
 }
 
 /** Создаёт (перезаписывает) сессионную cookie для пользователя. */
@@ -91,6 +98,10 @@ export async function requireUser(nextPath = '/dashboard'): Promise<SessionUser>
     const user = await getCurrentUser()
     if (!user) {
         redirect(`/login?next=${encodeURIComponent(nextPath)}`)
+    }
+    // Пароль, установленный при развёртывании, нужно сменить до доступа к разделам.
+    if (user.mustChangePassword && nextPath !== CHANGE_PASSWORD_PATH) {
+        redirect(CHANGE_PASSWORD_PATH)
     }
     return user
 }
