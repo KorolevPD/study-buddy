@@ -16,6 +16,9 @@ vi.mock('@/actions/task', () => ({
     updateTaskAction: vi.fn(),
     deleteTaskAction: vi.fn(),
 }))
+vi.mock('@/components/ai/dashboard-ai-chat', () => ({
+    DashboardAIChat: () => <div data-testid="dashboard-ai-chat">ИИ-помощник</div>,
+}))
 
 import DashboardPage from './page'
 
@@ -144,6 +147,21 @@ describe('Страница /dashboard', () => {
         expect(screen.getByText('1 задача')).toBeInTheDocument()
         expect(screen.getByText('2 задачи')).toBeInTheDocument()
         expect(screen.getByText('5 задач')).toBeInTheDocument()
+    })
+
+    it('должен помечать контент расширенным и ставить чат ИИ после блоков дашборда', async () => {
+        // Дано/Когда: открывается /dashboard с задачей
+        await renderPage([makeTask('t1', '2026-12-10', '2026-12-10')])
+
+        // Тогда: контент помечен маркером расширенной области (layout даёт 80% ширины)
+        expect(document.querySelector('[data-dashboard-wide]')).not.toBeNull()
+
+        // Тогда: панель ИИ идёт после блоков «Статистика» и «Эта неделя»
+        const firstStat = screen.getByText('Всего задач')
+        const week = screen.getByRole('heading', { name: 'Эта неделя' })
+        const chat = screen.getByTestId('dashboard-ai-chat')
+        expect(isBefore(firstStat, chat)).toBe(true)
+        expect(isBefore(week, chat)).toBe(true)
     })
 
     it('должен постоянно выделять сегодняшний день и вести на /calendar', async () => {

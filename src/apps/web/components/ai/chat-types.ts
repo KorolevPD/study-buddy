@@ -1,6 +1,9 @@
 /** Роль автора сообщения в UI-чате. */
 export type AIChatRole = 'user' | 'assistant'
 
+/** Режим чата: по задаче или общий учебный чат на дашборде. */
+export type AIChatScope = 'task' | 'general'
+
 /** Сообщение в ленте ИИ-помощника. */
 export interface AIChatEntry {
     id: string
@@ -12,9 +15,11 @@ export interface AIChatEntry {
     failed?: boolean
 }
 
-/** Ответ `GET /api/ai/chat`: история задачи в хронологическом порядке. */
+/** Ответ `GET /api/ai/chat`: история чата в хронологическом порядке. */
 export interface AIChatHistoryResponse {
-    taskId: string
+    scope?: AIChatScope
+    /** `null` у общего чата. */
+    taskId: string | null
     chatId: string | null
     messages: Array<{
         id: string
@@ -27,7 +32,7 @@ export interface AIChatHistoryResponse {
 
 export interface AIChatMetaEvent {
     chatId: string
-    taskId: string
+    taskId: string | null
     userMessageId: string
     dailyTokenLimit: number
     dailyTokensUsed: number

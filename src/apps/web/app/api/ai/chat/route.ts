@@ -177,7 +177,7 @@ export async function POST(request: Request): Promise<Response> {
             {
                 error: {
                     code: 'validation_error',
-                    message: 'Проверьте сообщение и выбранную задачу',
+                    message: 'Проверьте сообщение и режим чата',
                     issues: parsed.error.issues.map((issue) => ({
                         path: issue.path.map(String).join('.'),
                         message: issue.message,
@@ -205,7 +205,10 @@ export async function POST(request: Request): Promise<Response> {
     return createChatStream(prepared, provider)
 }
 
-/** История чата по задаче для загрузки панели «Помощь ИИ». */
+/**
+ * История чата для загрузки панели «Помощь ИИ»: по задаче (`taskId`) или
+ * общая (`scope=general`), без привязки к задаче.
+ */
 export async function GET(request: Request): Promise<Response> {
     const user = await getCurrentUser()
     if (!user) {
@@ -214,6 +217,7 @@ export async function GET(request: Request): Promise<Response> {
 
     const url = new URL(request.url)
     const parsed = aiChatHistoryQuerySchema.safeParse({
+        scope: url.searchParams.get('scope') ?? undefined,
         taskId: url.searchParams.get('taskId') ?? undefined,
         chatId: url.searchParams.get('chatId') ?? undefined,
     })
@@ -222,7 +226,7 @@ export async function GET(request: Request): Promise<Response> {
             {
                 error: {
                     code: 'validation_error',
-                    message: 'Укажите корректный идентификатор задачи',
+                    message: 'Проверьте параметры чата',
                     issues: parsed.error.issues.map((issue) => ({
                         path: issue.path.map(String).join('.'),
                         message: issue.message,
@@ -236,6 +240,7 @@ export async function GET(request: Request): Promise<Response> {
     try {
         const history = await getChatHistory({
             userId: user.id,
+            scope: parsed.data.scope,
             taskId: parsed.data.taskId,
             chatId: parsed.data.chatId,
         })

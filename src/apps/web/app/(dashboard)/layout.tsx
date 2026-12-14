@@ -93,7 +93,14 @@ export default async function DashboardLayout({
                     </div>
                 </div>
             </header>
-            <main className="mx-auto w-full max-w-5xl flex-1 p-6">{children}</main>
+            {/*
+             * Обычные страницы ограничены `max-w-5xl`. Дашборд с общим ИИ-чатом
+             * помечает контент атрибутом `data-dashboard-wide` и разворачивается
+             * на 80% ширины вьюпорта; шапка при этом не меняется.
+             */}
+            <main className="mx-auto w-full max-w-5xl flex-1 p-6 has-[[data-dashboard-wide]]:max-w-none has-[[data-dashboard-wide]]:lg:w-4/5">
+                {children}
+            </main>
         </div>
     )
 }

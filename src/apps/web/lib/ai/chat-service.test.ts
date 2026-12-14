@@ -29,6 +29,7 @@ import {
     ChatDailyLimitError,
     ChatProviderError,
     ChatRateLimitError,
+    buildGeneralSystemPrompt,
     buildSystemPrompt,
     generateAssistantReply,
     getChatHistory,
@@ -46,7 +47,7 @@ const TASK = {
 }
 const CHAT = { id: 'c1' }
 
-const INPUT = { taskId: 't1', message: 'Что делать?' }
+const INPUT = { scope: 'task' as const, taskId: 't1', message: 'Что делать?' }
 
 function allowedRateLimit() {
     return {
@@ -440,6 +441,126 @@ describe('getChatHistory', () => {
         await expect(
             getChatHistory({ userId: 'u1', taskId: 't1', chatId: 'foreign' })
         ).rejects.toBeInstanceOf(ChatAccessError)
+        expect(prismaMock.aIMessage.findMany).not.toHaveBeenCalled()
+    })
+})
+
+describe('общий чат без задачи', () => {
+    const GENERAL_INPUT = { scope: 'general' as const, message: 'Как готовиться к зачёту?' }
+
+    it('должен строить промпт общего чата без контекста задачи и без заявлений о RAG', () => {
+        // Дано/Когда: строится системный промпт общего чата
+        const prompt = buildGeneralSystemPrompt()
+
+        // Тогда: промпт описывает чат без задачи, признаёт отсутствие RAG и просит markdown
+        expect(prompt).toContain('не привязан к конкретной задаче')
+        expect(prompt).toContain('RAG ещё не подключён')
+        expect(prompt).toContain('Markdown')
+        expect(prompt).not.toContain('Контекст текущей задачи')
+        expect(prompt).not.toContain('Дедлайн')
+    })
+
+    it('должен готовить общий чат без обращения к задаче и с taskId = null', async () => {
+        // Дано: сообщение в общий чат без taskId
+        // Когда: запрос готовится
+        const prepared = await prepareChat({ userId: 'u1', input: GENERAL_INPUT, now: NOW })
+
+        // Тогда: задача не ищется, чат берётся без привязки к задаче
+        expect(prismaMock.task.findFirst).not.toHaveBeenCalled()
+        expect(prismaMock.aIChat.findFirst).toHaveBeenCalledWith({
+            where: { userId: 'u1', taskId: null },
+            select: { id: true },
+        })
+        expect(prepared.scope).toBe('general')
+        expect(prepared.taskId).toBeNull()
+        expect(prepared.providerMessages[0]?.content).toContain('общем чате')
+    })
+
+    it('должен создавать общий чат, только если его ещё нет', async () => {
+        // Дано: общего чата нет
+        prismaMock.aIChat.findFirst.mockResolvedValue(null)
+
+        // Когда: приходит первое сообщение
+        await prepareChat({ userId: 'u1', input: GENERAL_INPUT, now: NOW })
+
+        // Тогда: создаётся ровно один общий чат пользователя
+        expect(prismaMock.aIChat.create).toHaveBeenCalledWith({
+            data: { userId: 'u1', taskId: null },
+            select: { id: true },
+        })
+    })
+
+    it('должен при гонке запросов перечитать общий чат вместо создания дубля', async () => {
+        // Дано: параллельный запрос уже создал общий чат (уникальный индекс P2002)
+        prismaMock.aIChat.findFirst
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({ id: 'raced' })
+        prismaMock.aIChat.create.mockRejectedValue(
+            Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+        )
+
+        // Когда: запрос готовится
+        const prepared = await prepareChat({ userId: 'u1', input: GENERAL_INPUT, now: NOW })
+
+        // Тогда: используется существующий чат, дубль не появляется
+        expect(prepared.chatId).toBe('raced')
+    })
+
+    it('должен отклонять чужой chatId в общем режиме', async () => {
+        // Дано: у пользователя есть только свой общий чат
+        prismaMock.aIChat.findFirst.mockResolvedValue(CHAT)
+
+        // Когда: передан чужой chatId
+        const promise = prepareChat({
+            userId: 'u1',
+            input: { ...GENERAL_INPUT, chatId: 'foreign-chat' },
+            now: NOW,
+        })
+
+        // Тогда: доступ закрыт, сообщения не сохраняются
+        await expect(promise).rejects.toBeInstanceOf(ChatAccessError)
+        expect(prismaMock.aIMessage.create).not.toHaveBeenCalled()
+    })
+
+    it('должен использовать общий для обоих чатов rate limit и дневной лимит', async () => {
+        // Дано/Когда: сообщение в общий чат
+        await prepareChat({ userId: 'u1', input: GENERAL_INPUT, now: NOW })
+
+        // Тогда: rate limit считается по пользователю, а лимит — по всем его чатам
+        expect(rateLimitMock.checkRateLimit).toHaveBeenCalledWith(
+            expect.objectContaining({ subject: 'u1', action: 'ai-chat' })
+        )
+        expect(prismaMock.aIMessage.aggregate).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({ chat: { userId: 'u1' } }),
+            })
+        )
+    })
+
+    it('должен отдавать историю общего чата и не обращаться к задаче', async () => {
+        // Дано: общий чат существует
+        // Когда: запрашивается история общего чата
+        const history = await getChatHistory({ userId: 'u1', scope: 'general' })
+
+        // Тогда: используется чат без задачи, taskId в ответе null
+        expect(prismaMock.task.findFirst).not.toHaveBeenCalled()
+        expect(prismaMock.aIChat.findFirst).toHaveBeenCalledWith({
+            where: { userId: 'u1', taskId: null },
+            select: { id: true },
+        })
+        expect(history).toMatchObject({ taskId: null, chatId: 'c1' })
+    })
+
+    it('должен возвращать пустую историю, если общего чата ещё нет', async () => {
+        // Дано: общего чата нет
+        prismaMock.aIChat.findFirst.mockResolvedValue(null)
+
+        // Когда: запрашивается история
+        const history = await getChatHistory({ userId: 'u1', scope: 'general' })
+
+        // Тогда: пустой ответ без создания чата и чтения сообщений
+        expect(history).toEqual({ taskId: null, chatId: null, messages: [] })
+        expect(prismaMock.aIChat.create).not.toHaveBeenCalled()
         expect(prismaMock.aIMessage.findMany).not.toHaveBeenCalled()
     })
 })
