@@ -8,7 +8,6 @@ import {
     getMonthOfIsoDate,
     getTaskPriority,
     type CalendarTask,
-    type TaskPriorityColor,
 } from '@workspace/lib'
 import { RiAddLine } from '@remixicon/react'
 import { Alert, AlertAction, AlertDescription } from '@workspace/ui/components/alert'
@@ -25,6 +24,7 @@ import {
     type TaskDateRange,
 } from './calendar-layout'
 import { DayDialog } from './day-dialog'
+import { PRIORITY_SOLID_TONE as DOT_TONE } from './priority-tone'
 import { DeleteTaskDialog } from './task-delete-dialog'
 import { TaskDetailsDialog } from './task-details-dialog'
 import { TaskFormDialog } from './task-form-dialog'
@@ -38,18 +38,13 @@ type FormState =
 
 type DayDialogState = { date: string }
 
-/** Цвет точки-индикатора в мобильном списке. */
-const DOT_TONE: Record<TaskPriorityColor, string> = {
-    red: 'bg-destructive',
-    yellow: 'bg-chart-1',
-    green: 'bg-primary',
-}
-
 interface CalendarViewProps {
     initialYear: number
     /** 0–11. */
     initialMonth: number
     todayIso: string
+    /** Выбранный день при открытии (например, из дашборда). По умолчанию — сегодня. */
+    initialSelectedDate?: string
     initialTasks: CalendarTask[]
     initialError?: string
 }
@@ -59,6 +54,7 @@ export function CalendarView({
     initialYear,
     initialMonth,
     todayIso,
+    initialSelectedDate,
     initialTasks,
     initialError,
 }: CalendarViewProps) {
@@ -68,7 +64,7 @@ export function CalendarView({
     const [tasks, setTasks] = useState<CalendarTask[]>(initialTasks)
     const [status, setStatus] = useState<LoadStatus>(initialError ? 'error' : 'idle')
     const [errorMessage, setErrorMessage] = useState<string | undefined>(initialError)
-    const [selectedDate, setSelectedDate] = useState(todayIso)
+    const [selectedDate, setSelectedDate] = useState(initialSelectedDate ?? todayIso)
     const [formState, setFormState] = useState<FormState | null>(null)
     const [dayDialog, setDayDialog] = useState<DayDialogState | null>(null)
     const [taskModal, setTaskModal] = useState<CalendarTask | null>(null)

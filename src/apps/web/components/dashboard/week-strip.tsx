@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { getDayOfMonth, WEEKDAY_LABELS } from '@workspace/lib'
+import { formatDateLabel, getDayOfMonth, WEEKDAY_LABELS } from '@workspace/lib'
 import { cn } from '@workspace/ui/lib/utils'
 import { formatTaskCount } from '../calendar/calendar-layout'
 import type { WeekDayCount } from './dashboard-stats'
@@ -12,8 +12,11 @@ interface WeekStripProps {
 
 /**
  * Компактная полоса из семи дней текущей недели (Пн–Вс).
+ *
  * Сегодняшний день постоянно выделен лаймовым акцентом (`--primary`).
- * Логики выбора дня нет — только просмотр и ссылка на календарь.
+ * Дни без задач не интерактивны. Дни с задачами кликабельны и ведут в
+ * календарь на нужный день: `/calendar?date=YYYY-MM-DD` — календарь
+ * откроется на месяце этого дня с выделенной ячейкой.
  */
 export function WeekStrip({ days, todayIso }: WeekStripProps) {
     return (
@@ -36,23 +39,28 @@ export function WeekStrip({ days, todayIso }: WeekStripProps) {
             <div className="grid grid-cols-7 gap-1 sm:gap-2">
                 {days.map(({ iso, count }, index) => {
                     const isToday = iso === todayIso
-                    return (
-                        <div
-                            key={iso}
-                            data-date={iso}
-                            data-today={isToday ? 'true' : undefined}
-                            className={cn(
-                                'flex min-w-0 flex-col items-center gap-1 rounded-xl border px-1 py-2 text-center sm:px-2 sm:py-3',
-                                isToday && 'border-primary bg-primary text-primary-foreground'
-                            )}
-                        >
+                    const hasTasks = count > 0
+
+                    const cellClassName = cn(
+                        'flex min-w-0 flex-col items-center gap-1 rounded-xl border px-1 py-2 text-center sm:px-2 sm:py-3',
+                        isToday && 'border-primary bg-primary text-primary-foreground',
+                        // Подсветка только у дней с задачами; переход 150 мс,
+                        // при включённом уменьшении анимации — без перехода.
+                        hasTasks &&
+                            'cursor-pointer transition-colors duration-150 motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
+                        hasTasks && !isToday && 'hover:bg-muted/60',
+                        hasTasks && isToday && 'hover:bg-primary/90'
+                    )
+
+                    const content = (
+                        <>
                             <span className="text-xs font-medium">
                                 {WEEKDAY_LABELS[index]}
                             </span>
                             <span className="text-base font-semibold tabular-nums sm:text-lg">
                                 {getDayOfMonth(iso)}
                             </span>
-                            {count > 0 ? (
+                            {hasTasks ? (
                                 <span
                                     className={cn(
                                         'text-[10px] leading-tight break-words',
@@ -64,6 +72,32 @@ export function WeekStrip({ days, todayIso }: WeekStripProps) {
                                     {formatTaskCount(count)}
                                 </span>
                             ) : null}
+                        </>
+                    )
+
+                    if (hasTasks) {
+                        return (
+                            <Link
+                                key={iso}
+                                href={`/calendar?date=${iso}`}
+                                data-date={iso}
+                                data-today={isToday ? 'true' : undefined}
+                                aria-label={`Календарь на ${formatDateLabel(iso)}, ${formatTaskCount(count)}`}
+                                className={cellClassName}
+                            >
+                                {content}
+                            </Link>
+                        )
+                    }
+
+                    return (
+                        <div
+                            key={iso}
+                            data-date={iso}
+                            data-today={isToday ? 'true' : undefined}
+                            className={cellClassName}
+                        >
+                            {content}
                         </div>
                     )
                 })}

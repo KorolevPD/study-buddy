@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { formatDateLabel, getTaskPriority, type CalendarTask, type TaskPriorityColor } from '@workspace/lib'
+import { formatDateLabel, getTaskPriority, type CalendarTask } from '@workspace/lib'
 import { RiAddLine, RiArrowLeftLine } from '@remixicon/react'
 import { Badge } from '@workspace/ui/components/badge'
 import { Button } from '@workspace/ui/components/button'
@@ -16,13 +16,7 @@ import { cn } from '@workspace/ui/lib/utils'
 
 import { TaskForm } from './task-form'
 import { formatTaskCount } from './calendar-layout'
-
-/** Цвет точки-индикатора задачи по её приоритету. */
-const DOT_TONE: Record<TaskPriorityColor, string> = {
-    red: 'bg-destructive',
-    yellow: 'bg-chart-1',
-    green: 'bg-primary',
-}
+import { PRIORITY_SOLID_TONE as DOT_TONE } from './priority-tone'
 
 interface DayDialogProps {
     /** Выбранный день, `YYYY-MM-DD`. */

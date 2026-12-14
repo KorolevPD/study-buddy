@@ -36,7 +36,7 @@ export default async function DashboardPage() {
 
             <StatsCards stats={stats} />
 
-            <UpcomingTasks tasks={upcomingTasks} />
+            <UpcomingTasks tasks={upcomingTasks} todayIso={todayIso} />
 
             <WeekStrip days={weekDays} todayIso={todayIso} />
         </div>
