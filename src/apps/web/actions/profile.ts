@@ -67,7 +67,10 @@ export async function changePasswordAction(input: unknown): Promise<ActionResult
 
     await prisma.user.update({
         where: { id: user.id },
-        data: { passwordHash: await hashPassword(parsed.data.newPassword) },
+        data: {
+            passwordHash: await hashPassword(parsed.data.newPassword),
+            mustChangePassword: false,
+        },
     })
 
     revalidatePath('/profile')

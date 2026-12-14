@@ -25,6 +25,12 @@ export const nameSchema = z
 
 export const roleSchema = z.enum(['ADMIN', 'TEACHER', 'HEADMAN', 'STUDENT'])
 
+/** Смена роли пользователя администратором. */
+export const updateUserRoleSchema = z.object({
+    userId: z.string().trim().min(1, 'Не указан пользователь'),
+    role: roleSchema,
+})
+
 export const registerSchema = z.object({
     name: nameSchema,
     email: emailSchema,

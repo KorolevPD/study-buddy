@@ -49,6 +49,24 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Одноразовый сервис: создаёт стартового администратора, если админов ещё нет.
+  # Повторный запуск безопасен: при наличии ADMIN ничего не меняется.
+  seed:
+    <<: *app
+    command: ["node", "packages/db/prisma/seed-admin.mjs"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-study_buddy}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@admin.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   app:
     <<: *app
     restart: unless-stopped
@@ -73,6 +91,8 @@ services:
       db:
         condition: service_healthy
       migrate:
+        condition: service_completed_successfully
+      seed:
         condition: service_completed_successfully
 
 volumes:

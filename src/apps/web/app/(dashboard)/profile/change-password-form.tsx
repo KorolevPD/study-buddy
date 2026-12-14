@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { changePasswordSchema, type ChangePasswordInput } from '@workspace/lib'
 import { Alert, AlertDescription } from '@workspace/ui/components/alert'
@@ -16,7 +17,8 @@ import { changePasswordAction } from '@/actions/profile'
 import { applyServerErrors, getFieldErrorMessage } from '@/lib/form'
 import { createZodResolver } from '@/lib/zod-resolver'
 
-export function ChangePasswordForm() {
+export function ChangePasswordForm({ redirectTo }: { redirectTo?: string } = {}) {
+    const router = useRouter()
     const [message, setMessage] = useState<string>()
     const [formError, setFormError] = useState<string>()
 
@@ -42,6 +44,11 @@ export function ChangePasswordForm() {
         }
         setMessage(result.message ?? 'Пароль изменён')
         reset({ currentPassword: '', newPassword: '' })
+        if (redirectTo) {
+            router.replace(redirectTo)
+        } else {
+            router.refresh()
+        }
     }
 
     return (

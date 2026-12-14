@@ -19,15 +19,14 @@ export interface SessionUser {
     avatarUrl: string | null
     groupId: string | null
     programId: string | null
+    mustChangePassword: boolean
     pointsBalance: number
 }
 
-export const ROLE_LABELS: Record<Role, string> = {
-    ADMIN: 'Администратор',
-    TEACHER: 'Преподаватель',
-    HEADMAN: 'Староста',
-    STUDENT: 'Студент',
-}
+/** Страница обязательной смены пароля (bootstrap-админ, Issue #54). */
+export const CHANGE_PASSWORD_PATH = '/change-password'
+
+export { ROLE_LABELS } from '@workspace/lib'
 
 const USER_SELECT = {
     id: true,
@@ -37,6 +36,7 @@ const USER_SELECT = {
     avatarUrl: true,
     groupId: true,
     programId: true,
+    mustChangePassword: true,
     pointsBalance: true,
 } as const
 
@@ -93,6 +93,10 @@ export async function requireUser(nextPath = '/dashboard'): Promise<SessionUser>
     const user = await getCurrentUser()
     if (!user) {
         redirect(`/login?next=${encodeURIComponent(nextPath)}`)
+    }
+    // Пароль, установленный при развёртывании, нужно сменить до доступа к разделам.
+    if (user.mustChangePassword && nextPath !== CHANGE_PASSWORD_PATH) {
+        redirect(CHANGE_PASSWORD_PATH)
     }
     return user
 }

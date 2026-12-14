@@ -35,7 +35,7 @@
 - **Institute** (1) → (N) **Faculty**
 - **Faculty** (1) → (N) **Group**
 - **Group** (1) → (N) **User** (студенты и староста)
-- **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId`, `programId` (nullable), `pointsBalance`.
+- **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId`, `programId` (nullable), `mustChangePassword` (обязательная смена пароля после bootstrap), `pointsBalance`.
 
 ### Образовательные программы (Issue #54)
 - **StudyProgram**: `id`, `urfuId` (уникальный id программы на сайте УрФУ), `directionCode` (код направления, например `09.03.01`, **не уникален**), `programName`, `directionName`, `year`, `createdAt`, `updatedAt`. Загружается из каталога `programms.edu.urfu.ru`; идемпотентный импорт обновляет записи по `urfuId`.
@@ -62,8 +62,10 @@
 ### 4.1. Аутентификация и авторизация
 - **Auth:** собственная реализация на Prisma: поле `User.passwordHash` (scrypt из `node:crypto`), Server Actions в `apps/web/actions/`. Supabase Auth не используется — решение зафиксировано в Issue #3.
 - **Сессия:** подписанная HMAC-SHA256 cookie (`httpOnly`, `SameSite=Lax`, 7 дней). Данные пользователя всегда перечитываются из БД.
-- **Защита роутов:** `apps/web/proxy.ts` (в Next.js 16 файл `middleware.ts` переименован в `proxy.ts`) выполняет оптимистичную проверку сессии и роли; окончательная проверка — на страницах и внутри Server Actions.
-- **Роли:** матрица доступа в `@workspace/lib` (`ROUTE_ACCESS_RULES`): `/admin` — только `ADMIN`; `/teacher` — `TEACHER` и `ADMIN`; `/dashboard`, `/calendar`, `/tasks` и `/profile` — любая авторизованная роль.
+- **Защита роутов:** `apps/web/proxy.ts` (в Next.js 16 файл `middleware.ts` переименован в `proxy.ts`) выполняет оптимистичную проверку сессии и роли; окончательная проверка — на страницах и внутри Server Actions. Для ролевых разделов (`/admin`, `/teacher`) proxy сверяет роль с БД, поэтому смена роли применяется со следующего запроса без перелогина.
+- **Роли:** матрица доступа в `@workspace/lib` (`ROUTE_ACCESS_RULES`): `/admin` — только `ADMIN`; `/teacher` — `TEACHER` и `ADMIN`; `/dashboard`, `/calendar`, `/tasks`, `/profile` и `/change-password` — любая авторизованная роль.
+- **Bootstrap-администратор:** `packages/db/prisma/seed-admin.mjs` идемпотентно создаёт `ADMIN`, только если в системе нет ни одного администратора. Email/пароль берутся из `ADMIN_EMAIL` / `ADMIN_PASSWORD` (по умолчанию `admin@admin.local` / `admin`), хеш — тот же scrypt-формат. Созданному пользователю выставляется `mustChangePassword`, поэтому при первом входе `requireUser` перенаправляет на `/change-password` и защищённые разделы недоступны до смены пароля. В `docker-compose.yml` seed запускается после миграций, `app` стартует после успешного seed.
+- **Управление ролями:** страница `/admin/users` и Server Action `updateUserRoleAction`. Роль валидируется через Zod; нельзя изменить собственную роль и понизить последнего `ADMIN`.
 - **Сброс пароля:** одноразовый токен в БД (хранится sha-256 хеш, TTL 1 час). Отправка письма пока не подключена: в dev ссылка логируется и показывается на странице, в production требуется провайдер писем — отдельная задача.
 
 ### 4.2. Работа с данными
@@ -104,6 +106,10 @@ DATABASE_URL="postgresql://..."
 # Auth
 AUTH_SECRET="..."          # секрет подписи cookie, минимум 16 символов, обязателен в production
 APP_URL="http://localhost:3000"  # базовый адрес для ссылок сброса пароля
+
+# Bootstrap-администратор (seed при развёртывании)
+ADMIN_EMAIL="admin@admin.local"
+ADMIN_PASSWORD="admin"
 
 # Supabase (если используется)
 NEXT_PUBLIC_SUPABASE_URL="..."

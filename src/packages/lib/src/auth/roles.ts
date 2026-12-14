@@ -20,12 +20,18 @@ export const ROUTE_ACCESS_RULES: readonly RouteAccessRule[] = [
     { prefix: '/calendar', roles: ALL_ROLES },
     { prefix: '/tasks', roles: ALL_ROLES },
     { prefix: '/profile', roles: ALL_ROLES },
+    { prefix: '/change-password', roles: ALL_ROLES },
 ]
 
 /** Пути, требующие авторизации. */
 export const PROTECTED_PATH_PREFIXES: readonly string[] = ROUTE_ACCESS_RULES.map(
     (rule) => rule.prefix
 )
+
+/** Разделы, доступные любой авторизованной роли: роль в проверке не участвует. */
+export const ROUTES_AVAILABLE_TO_ALL_ROLES: readonly string[] = ROUTE_ACCESS_RULES.filter(
+    (rule) => rule.roles.length === ALL_ROLES.length
+).map((rule) => rule.prefix)
 
 /** Страницы авторизации: авторизованному пользователю они не показываются. */
 export const AUTH_PAGES: readonly string[] = ['/login', '/register']

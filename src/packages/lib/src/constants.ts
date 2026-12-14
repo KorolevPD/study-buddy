@@ -7,6 +7,14 @@ export const ROLES = {
 
 export type Role = typeof ROLES[keyof typeof ROLES]
 
+/** Человекочитаемые названия ролей — общие для сервера и клиента. */
+export const ROLE_LABELS: Record<Role, string> = {
+    ADMIN: 'Администратор',
+    TEACHER: 'Преподаватель',
+    HEADMAN: 'Староста',
+    STUDENT: 'Студент',
+}
+
 export const TASK_TYPES = {
     CONTROL: 'CONTROL',
     HOMEWORK: 'HOMEWORK',

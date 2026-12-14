@@ -144,7 +144,7 @@ describe('Смена пароля', () => {
         // Тогда: в БД сохранён хеш нового пароля
         expect(result).toEqual({ ok: true, message: 'Пароль изменён' })
         const updateArgs = prismaMock.user.update.mock.calls[0]?.[0] as {
-            data: { passwordHash: string }
+            data: { passwordHash: string; mustChangePassword: boolean }
         }
         await expect(
             verifyPassword('newpassword1', updateArgs.data.passwordHash)
@@ -152,6 +152,8 @@ describe('Смена пароля', () => {
         await expect(
             verifyPassword('oldpassword', updateArgs.data.passwordHash)
         ).resolves.toBe(false)
+        // После смены пароля доступ к разделам открывается.
+        expect(updateArgs.data.mustChangePassword).toBe(false)
     })
 
     it('должен отклонять неверный текущий пароль', async () => {
