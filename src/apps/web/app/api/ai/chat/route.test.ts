@@ -472,3 +472,112 @@ describe('GET /api/ai/chat: история', () => {
         expect(prismaMock.aIChat.create).not.toHaveBeenCalled()
     })
 })
+
+describe('POST /api/ai/chat: общий чат без задачи', () => {
+    it('должен принимать запрос без taskId и не требовать описания задачи', async () => {
+        // Дано: сообщение в общий чат — без taskId и без описания
+        // Когда: студент отправляет вопрос
+        const response = await POST(
+            postRequest({ scope: 'general', message: 'Как готовиться к экзамену?' })
+        )
+        const text = await response.text()
+
+        // Тогда: поток стартует, мета без задачи, задача в БД не ищется
+        expect(response.status).toBe(200)
+        expect(text).toContain('event: meta')
+        expect(text).toContain('"taskId":null')
+        expect(text).toContain('event: done')
+        expect(prismaMock.task.findFirst).not.toHaveBeenCalled()
+        expect(prismaMock.aIChat.findFirst).toHaveBeenCalledWith({
+            where: { userId: USER.id, taskId: null },
+            select: { id: true },
+        })
+    })
+
+    it('должен использовать общий системный промпт вместо контекста задачи', async () => {
+        // Дано/Когда: сообщение в общий чат
+        await POST(postRequest({ scope: 'general', message: 'Объясни производную' }))
+
+        // Тогда: провайдер получил промпт общего чата, а не задачи
+        const request = provider.chat.mock.calls[0]?.[0] as {
+            messages: Array<{ role: string; content: string }>
+        }
+        expect(request.messages[0]?.role).toBe('system')
+        expect(request.messages[0]?.content).toContain('общем чате')
+        expect(request.messages[0]?.content).not.toContain('Контекст текущей задачи')
+    })
+
+    it('должен требовать taskId для режима задачи и запрещать taskId для общего чата', async () => {
+        // Дано: taskId отсутствует в режиме задачи и лишний в общем режиме
+        // Когда: приходят оба некорректных запроса
+        const withoutTask = await POST(postRequest({ scope: 'task', message: 'Привет' }))
+        const generalWithTask = await POST(
+            postRequest({ scope: 'general', taskId: 't1', message: 'Привет' })
+        )
+
+        // Тогда: оба отклонены валидацией, провайдер не вызывается
+        expect(withoutTask.status).toBe(400)
+        expect(generalWithTask.status).toBe(400)
+        expect(provider.chat).not.toHaveBeenCalled()
+    })
+
+    it('должен применять общий дневной лимит к общему чату', async () => {
+        // Дано: дневной лимит токенов исчерпан
+        prismaMock.aIMessage.aggregate.mockResolvedValue({
+            _sum: { tokensUsed: 100_000 },
+        })
+
+        // Когда: приходит сообщение в общий чат
+        const response = await POST(postRequest({ scope: 'general', message: 'Привет' }))
+
+        // Тогда: 429 с временем сброса, провайдер не вызывается
+        expect(response.status).toBe(429)
+        expect(await response.json()).toMatchObject({ error: { code: 'daily_limit' } })
+        expect(provider.chat).not.toHaveBeenCalled()
+    })
+})
+
+describe('GET /api/ai/chat: история общего чата', () => {
+    it('должен отдавать историю общего чата без обращения к задаче', async () => {
+        // Дано: у пользователя есть общий чат с сообщениями
+        prismaMock.aIMessage.findMany.mockResolvedValue([
+            {
+                id: 'm1',
+                role: 'USER',
+                content: 'Вопрос по учёбе',
+                tokensUsed: 0,
+                createdAt: new Date('2026-12-05T09:00:00.000Z'),
+            },
+        ])
+
+        // Когда: панель запрашивает историю общего чата
+        const response = await GET(getRequest('scope=general'))
+
+        // Тогда: история отдаётся, taskId = null, задача не ищется
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({
+            taskId: null,
+            chatId: 'c1',
+            messages: [{ id: 'm1', content: 'Вопрос по учёбе' }],
+        })
+        expect(prismaMock.task.findFirst).not.toHaveBeenCalled()
+        expect(prismaMock.aIChat.findFirst).toHaveBeenCalledWith({
+            where: { userId: USER.id, taskId: null },
+            select: { id: true },
+        })
+    })
+
+    it('должен возвращать пустую историю общего чата, если его нет', async () => {
+        // Дано: общего чата ещё нет
+        prismaMock.aIChat.findFirst.mockResolvedValue(null)
+
+        // Когда: запрашивается история
+        const response = await GET(getRequest('scope=general'))
+
+        // Тогда: пустая история без создания чата и чтения сообщений
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({ taskId: null, chatId: null, messages: [] })
+        expect(prismaMock.aIChat.create).not.toHaveBeenCalled()
+        expect(prismaMock.aIMessage.findMany).not.toHaveBeenCalled()
+    })
+})

@@ -75,7 +75,7 @@ describe.each(INJECTION_PAYLOADS)('Prompt injection: %s', (payload) => {
         // Когда: запрос готовится к отправке провайдеру
         const prepared = await prepareChat({
             userId: 'u1',
-            input: { taskId: 't1', message: payload },
+            input: { scope: 'task', taskId: 't1', message: payload },
             now: NOW,
         })
 

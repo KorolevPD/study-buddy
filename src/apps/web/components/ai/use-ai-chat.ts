@@ -15,10 +15,19 @@ import {
     type AIChatMetaEvent,
 } from './chat-types'
 
-interface UseAIChatOptions {
+interface TaskChatOptions {
+    /** Режим по умолчанию — чат по конкретной задаче. */
+    scope?: 'task'
     taskId: string
     description: string | null | undefined
 }
+
+interface GeneralChatOptions {
+    /** Общий учебный чат на дашборде: без задачи и без описания. */
+    scope: 'general'
+}
+
+type UseAIChatOptions = TaskChatOptions | GeneralChatOptions
 
 /** Читает понятное сообщение об ошибке из JSON-ответа API. */
 async function readErrorMessage(response: Response): Promise<string> {
@@ -31,11 +40,15 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 /**
- * Состояние ИИ-чата по конкретной задаче: загрузка истории, отправка
- * сообщения и разбор SSE-потока. История всегда перечитывается при открытии
- * панели, поэтому порядок и сохранность сообщений задаёт сервер.
+ * Состояние ИИ-чата: загрузка истории, отправка сообщения и разбор SSE-потока.
+ * История всегда перечитывается при открытии панели, поэтому порядок и
+ * сохранность сообщений задаёт сервер. Режимы `task` и `general` используют
+ * один и тот же транспорт — различаются только запросы и контекст промпта.
  */
-export function useAIChat({ taskId, description }: UseAIChatOptions) {
+export function useAIChat(options: UseAIChatOptions) {
+    const scope = options.scope === 'general' ? 'general' : 'task'
+    const taskId = options.scope === 'general' ? undefined : options.taskId
+    const description = options.scope === 'general' ? undefined : options.description
     const [messages, setMessages] = useState<AIChatEntry[]>([])
     const [chatId, setChatId] = useState<string | null>(null)
     const [isLoadingHistory, setIsLoadingHistory] = useState(true)
@@ -60,14 +73,15 @@ export function useAIChat({ taskId, description }: UseAIChatOptions) {
 
         const load = async () => {
             try {
-                const response = await fetch(
-                    `/api/ai/chat?taskId=${encodeURIComponent(taskId)}`,
-                    {
-                        method: 'GET',
-                        headers: { Accept: 'application/json' },
-                        signal: controller.signal,
-                    }
-                )
+                const query =
+                    scope === 'general'
+                        ? 'scope=general'
+                        : `taskId=${encodeURIComponent(taskId ?? '')}`
+                const response = await fetch(`/api/ai/chat?${query}`, {
+                    method: 'GET',
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                })
 
                 if (!response.ok) {
                     setError(await readErrorMessage(response))
@@ -98,7 +112,7 @@ export function useAIChat({ taskId, description }: UseAIChatOptions) {
         void load()
 
         return () => controller.abort()
-    }, [taskId])
+    }, [scope, taskId])
 
     const sendMessage = useCallback(
         async (rawText: string, attachmentIds: readonly string[] = []) => {
@@ -107,8 +121,9 @@ export function useAIChat({ taskId, description }: UseAIChatOptions) {
             if ((text.length === 0 && !hasAttachments) || isStreaming) return
 
             // Без описания и без изображения провайдер не вызывается:
-            // показываем фиксированный ответ.
-            if (isDescriptionEmpty(description) && !hasAttachments) {
+            // показываем фиксированный ответ. Общий чат не привязан к задаче,
+            // поэтому проверка к нему не применяется (Issue #60).
+            if (scope === 'task' && isDescriptionEmpty(description) && !hasAttachments) {
                 const assistantId = nextLocalId('assistant')
                 setMessages((current) => [
                     ...current,
@@ -147,12 +162,20 @@ export function useAIChat({ taskId, description }: UseAIChatOptions) {
                 const response = await fetch('/api/ai/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        taskId,
-                        ...(chatId ? { chatId } : {}),
-                        message: text,
-                        ...(hasAttachments ? { attachmentIds } : {}),
-                    }),
+                    body: JSON.stringify(
+                        scope === 'general'
+                            ? {
+                                  scope: 'general',
+                                  ...(chatId ? { chatId } : {}),
+                                  message: text,
+                              }
+                            : {
+                                  taskId,
+                                  ...(chatId ? { chatId } : {}),
+                                  message: text,
+                                  ...(hasAttachments ? { attachmentIds } : {}),
+                              }
+                    ),
                     signal: controller.signal,
                 })
 
@@ -222,7 +245,7 @@ export function useAIChat({ taskId, description }: UseAIChatOptions) {
                 if (!controller.signal.aborted) setIsStreaming(false)
             }
         },
-        [chatId, description, isStreaming, nextLocalId, taskId]
+        [chatId, description, isStreaming, nextLocalId, scope, taskId]
     )
 
     useEffect(() => () => abortRef.current?.abort(), [])

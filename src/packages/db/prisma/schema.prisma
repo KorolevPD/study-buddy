@@ -162,8 +162,10 @@ model PasswordResetToken {
   @@index([userId])
 }
 
-// История диалога с ИИ. Один чат на пару «пользователь + задача».
-// `taskId` nullable на будущее (чат вне карточки задачи), сейчас используется с задачей.
+// История диалога с ИИ. Один чат на пару «пользователь + задача» и ровно один
+// общий чат пользователя (`taskId = null`, Issue #60). Частичный уникальный
+// индекс `(userId) WHERE taskId IS NULL` нельзя описать в Prisma — он создан
+// миграцией `20261214200000_general_ai_chat`.
 model AIChat {
   id        String      @id @default(cuid())
   userId    String

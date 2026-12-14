@@ -195,4 +195,24 @@ describe('Хедер защищённых страниц', () => {
         // Тогда: кнопка выхода осталась доступной и не изменила поведение
         expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
     })
+
+    it('должен разворачивать контент дашборда до 80% ширины, не растягивая шапку', async () => {
+        // Дано: авторизованный пользователь на дашборде, контент помечен `data-dashboard-wide`
+        requireUserMock.mockResolvedValue(BASE_USER)
+
+        // Когда: рендерится layout раздела (dashboard)
+        const ui = await DashboardLayout({
+            children: <div data-dashboard-wide>контент</div>,
+        })
+        render(ui)
+
+        // Тогда: область контента снимает ограничение ширины и занимает 4/5 на десктопе
+        const main = screen.getByRole('main')
+        expect(main).toHaveClass('max-w-5xl')
+        expect(main).toHaveClass('has-[[data-dashboard-wide]]:max-w-none')
+        expect(main).toHaveClass('has-[[data-dashboard-wide]]:lg:w-4/5')
+
+        // Тогда: шапка остаётся прежней ширины `max-w-5xl`
+        expect(screen.getByRole('banner').querySelector('.max-w-5xl')).not.toBeNull()
+    })
 })
