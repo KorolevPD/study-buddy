@@ -44,3 +44,31 @@ export const PROGRAM_DOCUMENT_MAX_SIZE_BYTES = 20 * 1024 * 1024
 export const AVATAR_ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 
 export type AvatarMimeType = (typeof AVATAR_ALLOWED_MIME_TYPES)[number]
+
+/** Максимум изображений-вложений у задания (Issue #59). */
+export const TASK_ATTACHMENT_MAX_COUNT = 5
+
+/** Максимальный размер одного изображения задания — 5 МБ. */
+export const TASK_ATTACHMENT_MAX_SIZE_BYTES = 5 * 1024 * 1024
+
+/** Максимальный суммарный размер изображений задания — 15 МБ. */
+export const TASK_ATTACHMENT_TOTAL_MAX_SIZE_BYTES = 15 * 1024 * 1024
+
+/**
+ * Поддерживаемые форматы вложений задания.
+ * SVG, GIF и PDF отклоняются: SVG — из-за XSS при отдаче с нашего домена,
+ * GIF/PDF — вне объёма Issue #59.
+ */
+export const TASK_ATTACHMENT_ALLOWED_MIME_TYPES = [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+] as const
+
+export type TaskAttachmentMimeType = (typeof TASK_ATTACHMENT_ALLOWED_MIME_TYPES)[number]
+
+/** Роли, которым доступен переключатель «Для всей группы». */
+export const GROUP_TASK_CREATOR_ROLES = ['ADMIN', 'TEACHER', 'HEADMAN'] as const
+
+/** Роли, которые могут изменять любое групповое задание. */
+export const GROUP_TASK_MANAGER_ROLES = ['ADMIN', 'TEACHER'] as const

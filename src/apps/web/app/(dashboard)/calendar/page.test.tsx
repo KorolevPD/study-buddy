@@ -78,7 +78,7 @@ describe('Страница /calendar: открытие на выбранном �
 
         // Тогда: задачи запрошены за сетку ноября
         const grid = getMonthGrid(2026, 10)
-        expect(listTasksForUserMock).toHaveBeenCalledWith(USER.id, grid.startIso, grid.endIso)
+        expect(listTasksForUserMock).toHaveBeenCalledWith(USER, grid.startIso, grid.endIso)
     })
 
     it('должен открывать текущий месяц с выделенным сегодня без параметра даты', async () => {
@@ -92,7 +92,7 @@ describe('Страница /calendar: открытие на выбранном �
         expect(selected).toHaveAttribute('data-selected', 'true')
 
         const grid = getMonthGrid(2026, 11)
-        expect(listTasksForUserMock).toHaveBeenCalledWith(USER.id, grid.startIso, grid.endIso)
+        expect(listTasksForUserMock).toHaveBeenCalledWith(USER, grid.startIso, grid.endIso)
     })
 
     it('должен игнорировать некорректную дату и открывать сегодняшний месяц', async () => {

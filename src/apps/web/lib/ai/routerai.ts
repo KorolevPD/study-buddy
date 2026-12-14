@@ -2,6 +2,9 @@ import {
     AIProviderConfigError,
     AIProviderRequestError,
     assertChatRequest,
+    countRequestImages,
+    getMessageText,
+    toOpenAIMessage,
     type AIChatRequest,
     type AIChatResult,
     type AIProvider,
@@ -52,12 +55,14 @@ export function createRouterAIProvider(config: RouterAIConfig = {}): AIProvider 
     return {
         name: 'routerai',
         model,
+        // RouterAI — единственный провайдер изображений в проекте (Issue #59).
+        supportsVision: true,
         async chat(request: AIChatRequest): Promise<AIChatResult> {
             assertChatRequest(request)
 
             const body: Record<string, unknown> = {
                 model,
-                messages: request.messages,
+                messages: request.messages.map(toOpenAIMessage),
                 temperature: request.temperature ?? config.temperature ?? 0.3,
                 stream: false,
             }
@@ -95,9 +100,10 @@ export function createRouterAIProvider(config: RouterAIConfig = {}): AIProvider 
                 'routerai'
             )
             const usage = resolveTokenUsage({
-                promptTexts: request.messages.map((message) => message.content),
+                promptTexts: request.messages.map(getMessageText),
                 completionText: payload.text,
                 usage: payload.usage,
+                imageCount: countRequestImages(request.messages),
             })
 
             return {

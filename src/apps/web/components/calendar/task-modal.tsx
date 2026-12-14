@@ -20,6 +20,8 @@ import { TaskForm } from './task-form'
 interface TaskModalProps {
     task: CalendarTask
     todayIso: string
+    /** Показывать ли переключатель «Для всей группы» в форме. */
+    canCreateGroup?: boolean
     onClose: () => void
     /** Задача сохранена — нужно обновить календарь. */
     onSaved: (task: CalendarTask) => void
@@ -37,6 +39,7 @@ interface TaskModalProps {
 export function TaskModal({
     task: initialTask,
     todayIso,
+    canCreateGroup = false,
     onClose,
     onSaved,
     onDeleted,
@@ -110,6 +113,7 @@ export function TaskModal({
                                         mode="edit"
                                         task={task}
                                         todayIso={todayIso}
+                                        canCreateGroup={canCreateGroup}
                                         onClose={() => setIsEditing(false)}
                                         onSaved={handleSaved}
                                     />
@@ -136,6 +140,7 @@ export function TaskModal({
                                 taskId={task.id}
                                 taskTitle={task.title}
                                 description={task.description ?? null}
+                                attachments={task.attachments}
                             />
                         </div>
                     </div>

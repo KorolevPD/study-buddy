@@ -3,6 +3,10 @@ import {
     AIProviderConfigError,
     AIProviderRequestError,
     assertChatRequest,
+    countRequestImages,
+    getMessageText,
+    hasImageParts,
+    toOpenAIMessage,
     type AIChatRequest,
     type AIChatResult,
     type AIProvider,
@@ -168,7 +172,7 @@ export function createGigaChatProvider(config: GigaChatConfig = {}): AIProvider 
     async function sendChat(request: AIChatRequest, accessToken: string): Promise<Response> {
         const body: Record<string, unknown> = {
             model,
-            messages: request.messages,
+            messages: request.messages.map(toOpenAIMessage),
             temperature: request.temperature ?? config.temperature ?? 0.3,
             stream: false,
         }
@@ -196,8 +200,16 @@ export function createGigaChatProvider(config: GigaChatConfig = {}): AIProvider 
     return {
         name: 'gigachat',
         model,
+        // GigaChat не поддерживает изображения в рамках Issue #59.
+        supportsVision: false,
         async chat(request: AIChatRequest): Promise<AIChatResult> {
             assertChatRequest(request)
+
+            if (request.messages.some(hasImageParts)) {
+                throw new AIProviderConfigError(
+                    'GigaChat не поддерживает изображения. Для работы с изображениями выберите провайдера RouterAI (AI_PROVIDER=routerai).'
+                )
+            }
 
             let accessToken = await getAccessToken()
             let response = await sendChat(request, accessToken)
@@ -222,9 +234,10 @@ export function createGigaChatProvider(config: GigaChatConfig = {}): AIProvider 
                 'gigachat'
             )
             const usage = resolveTokenUsage({
-                promptTexts: request.messages.map((message) => message.content),
+                promptTexts: request.messages.map(getMessageText),
                 completionText: payload.text,
                 usage: payload.usage,
+                imageCount: countRequestImages(request.messages),
             })
 
             return {

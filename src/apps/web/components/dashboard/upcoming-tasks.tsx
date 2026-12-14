@@ -25,6 +25,8 @@ interface UpcomingTasksProps {
     tasks: readonly CalendarTask[]
     /** Сегодняшняя дата — для расчёта цвета приоритета. */
     todayIso: string
+    /** Показывать ли переключатель «Для всей группы» в форме. */
+    canCreateGroup?: boolean
 }
 
 /**
@@ -38,7 +40,11 @@ interface UpcomingTasksProps {
  * Слева от названия — полоска цвета приоритета (та же палитра, что в
  * календаре), а её словесное обозначение доступно скринридеру.
  */
-export function UpcomingTasks({ tasks, todayIso }: UpcomingTasksProps) {
+export function UpcomingTasks({
+    tasks,
+    todayIso,
+    canCreateGroup = false,
+}: UpcomingTasksProps) {
     const router = useRouter()
     const isDesktop = useIsDesktop()
 
@@ -166,6 +172,7 @@ export function UpcomingTasks({ tasks, todayIso }: UpcomingTasksProps) {
                 <TaskModal
                     task={taskModal}
                     todayIso={todayIso}
+                    canCreateGroup={canCreateGroup}
                     onClose={closeModal}
                     onSaved={handleSaved}
                     onDeleted={handleDeleted}
@@ -193,6 +200,7 @@ export function UpcomingTasks({ tasks, todayIso }: UpcomingTasksProps) {
                     mode="edit"
                     task={updatedTasks[formState.task.id] ?? formState.task}
                     todayIso={todayIso}
+                    canCreateGroup={canCreateGroup}
                     onClose={() => {
                         setFocusRequest({ id: lastOpenedIdRef.current })
                         setFormState(null)

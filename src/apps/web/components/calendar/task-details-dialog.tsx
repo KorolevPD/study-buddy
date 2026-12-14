@@ -9,6 +9,7 @@ import {
     RiExternalLinkLine,
     RiSparkling2Line,
 } from '@remixicon/react'
+import { Badge } from '@workspace/ui/components/badge'
 import { Button } from '@workspace/ui/components/button'
 import {
     Dialog,
@@ -20,6 +21,7 @@ import {
 import { cn } from '@workspace/ui/lib/utils'
 
 import { AIChatPanel, AI_CHAT_PANEL_ID } from '../ai/chat-panel'
+import { TaskAttachments } from '../tasks/task-attachments'
 
 interface TaskDetailsDialogProps {
     task: CalendarTask
@@ -34,6 +36,8 @@ export function TaskDetailsDialog({ task, onClose, onEdit, onDelete }: TaskDetai
     const [isChatOpen, setIsChatOpen] = useState(false)
     const aiButtonRef = useRef<HTMLButtonElement>(null)
     const wasChatOpenRef = useRef(false)
+    // Студент группы видит групповое задание только на чтение (Issue #59).
+    const canEdit = task.canEdit !== false
 
     // После закрытия панели возвращаем фокус на кнопку, которая её открыла.
     useEffect(() => {
@@ -77,8 +81,11 @@ export function TaskDetailsDialog({ task, onClose, onEdit, onDelete }: TaskDetai
                     >
                         <DialogHeader>
                             <DialogTitle className="break-words text-xl">{task.title}</DialogTitle>
-                            <DialogDescription>
+                            <DialogDescription className="flex flex-wrap items-center gap-2">
                                 {formatDateRangeLabel(task.startDate, task.endDate)}
+                                {task.groupId ? (
+                                    <Badge variant="secondary">Для всей группы</Badge>
+                                ) : null}
                             </DialogDescription>
                         </DialogHeader>
 
@@ -92,29 +99,35 @@ export function TaskDetailsDialog({ task, onClose, onEdit, onDelete }: TaskDetai
                             )}
                         </div>
 
+                        <TaskAttachments taskId={task.id} attachments={task.attachments} />
+
                         <div className="mt-auto flex flex-wrap gap-2 sm:justify-end">
-                            <Button
-                                type="button"
-                                variant="destructive"
-                                onClick={() => {
-                                    setIsChatOpen(false)
-                                    onDelete(task)
-                                }}
-                            >
-                                <RiDeleteBin6Line aria-hidden="true" />
-                                Удалить
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => {
-                                    setIsChatOpen(false)
-                                    onEdit(task)
-                                }}
-                            >
-                                <RiEditLine aria-hidden="true" />
-                                Редактировать
-                            </Button>
+                            {canEdit ? (
+                                <>
+                                    <Button
+                                        type="button"
+                                        variant="destructive"
+                                        onClick={() => {
+                                            setIsChatOpen(false)
+                                            onDelete(task)
+                                        }}
+                                    >
+                                        <RiDeleteBin6Line aria-hidden="true" />
+                                        Удалить
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => {
+                                            setIsChatOpen(false)
+                                            onEdit(task)
+                                        }}
+                                    >
+                                        <RiEditLine aria-hidden="true" />
+                                        Редактировать
+                                    </Button>
+                                </>
+                            ) : null}
                             <Button
                                 type="button"
                                 variant="secondary"
@@ -147,6 +160,7 @@ export function TaskDetailsDialog({ task, onClose, onEdit, onDelete }: TaskDetai
                             taskId={task.id}
                             taskTitle={task.title}
                             description={task.description ?? null}
+                            attachments={task.attachments}
                             onClose={() => setIsChatOpen(false)}
                         />
                     ) : null}

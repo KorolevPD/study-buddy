@@ -97,6 +97,37 @@ describe('GigaChat-адаптер', () => {
         })
     })
 
+    it('должен отклонять изображения с понятной ошибкой (Issue #59)', async () => {
+        // Дано: выбран GigaChat, поддерживающий только текст
+        const fetchMock = vi.fn()
+        const provider = createGigaChatProvider({
+            ...credentials(),
+            fetchImpl: fetchMock as unknown as typeof fetch,
+        })
+
+        // Когда: в сообщении есть изображение
+        const promise = provider.chat({
+            messages: [
+                {
+                    role: 'user',
+                    content: [
+                        {
+                            type: 'image',
+                            mimeType: 'image/png',
+                            dataBase64: 'AQID',
+                        },
+                    ],
+                },
+            ],
+        })
+
+        // Тогда: изображение отклоняется до сети, текстовый режим не затронут
+        expect(provider.supportsVision).toBe(false)
+        await expect(promise).rejects.toBeInstanceOf(AIProviderConfigError)
+        await expect(promise).rejects.toThrow(/RouterAI/)
+        expect(fetchMock).not.toHaveBeenCalled()
+    })
+
     it('должен переиспользовать OAuth-токен до истечения срока', async () => {
         // Дано: два сообщения подряд в пределах жизни токена
         const fetchMock = vi

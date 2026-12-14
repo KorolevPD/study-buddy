@@ -2,6 +2,7 @@ import { aiChatHistoryQuerySchema, aiChatRequestSchema } from '@workspace/lib'
 import { getCurrentUser } from '@/lib/auth'
 import {
     ChatAccessError,
+    ChatAttachmentError,
     ChatConfigError,
     ChatDailyLimitError,
     ChatProviderError,
@@ -72,6 +73,10 @@ function chatErrorResponse(error: unknown): Response {
 
     if (error instanceof ChatAccessError) {
         return jsonError(404, 'not_found', error.message)
+    }
+
+    if (error instanceof ChatAttachmentError) {
+        return jsonError(400, 'attachment_not_found', error.message)
     }
 
     if (error instanceof AIProviderConfigError) {
@@ -188,16 +193,30 @@ export async function POST(request: Request): Promise<Response> {
         )
     }
 
-    let prepared: PreparedChat
+    let provider: AIProvider
     try {
-        prepared = await prepareChat({ userId: user.id, input: parsed.data })
+        provider = getAIProvider()
     } catch (error) {
         return chatErrorResponse(error)
     }
 
-    let provider: AIProvider
+    // Изображения поддерживает только RouterAI (Issue #59). Текстовый чат
+    // продолжает работать на любом провайдере.
+    if (parsed.data.attachmentIds.length > 0 && !provider.supportsVision) {
+        return jsonError(
+            400,
+            'vision_unsupported',
+            'Работа с изображениями доступна только с провайдером RouterAI. Текстовый чат продолжает работать.'
+        )
+    }
+
+    let prepared: PreparedChat
     try {
-        provider = getAIProvider()
+        prepared = await prepareChat({
+            userId: user.id,
+            input: parsed.data,
+            viewer: user,
+        })
     } catch (error) {
         return chatErrorResponse(error)
     }
@@ -238,6 +257,7 @@ export async function GET(request: Request): Promise<Response> {
             userId: user.id,
             taskId: parsed.data.taskId,
             chatId: parsed.data.chatId,
+            viewer: user,
         })
         return Response.json(history)
     } catch (error) {

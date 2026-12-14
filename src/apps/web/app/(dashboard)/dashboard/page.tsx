@@ -1,4 +1,4 @@
-import { toLocalIsoDate, type CalendarTask } from '@workspace/lib'
+import { canCreateGroupTask, toLocalIsoDate, type CalendarTask } from '@workspace/lib'
 import { requireUser } from '@/lib/auth'
 import { listAllTasksForUser } from '@/lib/task-queries'
 import { StatsCards } from '@/components/dashboard/stats-cards'
@@ -19,7 +19,7 @@ export default async function DashboardPage() {
 
     let tasks: CalendarTask[] = []
     try {
-        tasks = await listAllTasksForUser(user.id)
+        tasks = await listAllTasksForUser(user)
     } catch {
         tasks = []
     }
@@ -36,7 +36,11 @@ export default async function DashboardPage() {
 
             <StatsCards stats={stats} />
 
-            <UpcomingTasks tasks={upcomingTasks} todayIso={todayIso} />
+            <UpcomingTasks
+                tasks={upcomingTasks}
+                todayIso={todayIso}
+                canCreateGroup={canCreateGroupTask(user.role)}
+            />
 
             <WeekStrip days={weekDays} todayIso={todayIso} />
         </div>

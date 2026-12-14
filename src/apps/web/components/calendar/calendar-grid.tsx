@@ -293,7 +293,9 @@ function TaskSegment({
         >
             <button
                 type="button"
-                aria-label={`Открыть задачу «${baseTask.title}»`}
+                aria-label={`${
+                    baseTask.groupId ? 'Открыть групповое задание' : 'Открыть задачу'
+                } «${baseTask.title}»`}
                 onClick={handleOpen}
                 onPointerDown={beginDrag('move')}
                 onPointerMove={handlePointerMove}
@@ -301,8 +303,19 @@ function TaskSegment({
                 onPointerCancel={resetDrag}
                 className="absolute inset-0 cursor-grab rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing"
             />
-            <span className="pointer-events-none relative z-10 truncate" title={baseTask.title}>
-                {baseTask.title}
+            <span className="pointer-events-none relative z-10 flex min-w-0 items-center gap-1">
+                {baseTask.groupId ? (
+                    <span
+                        aria-hidden="true"
+                        title="Групповое задание"
+                        className="shrink-0 rounded-sm bg-foreground/15 px-1 text-[10px] leading-4 font-semibold"
+                    >
+                        Г
+                    </span>
+                ) : null}
+                <span className="truncate" title={baseTask.title}>
+                    {baseTask.title}
+                </span>
             </span>
 
             {/*

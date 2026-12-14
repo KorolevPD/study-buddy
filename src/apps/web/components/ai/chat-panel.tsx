@@ -2,9 +2,11 @@
 
 import { useRef, useState } from 'react'
 import Image from 'next/image'
+import type { TaskAttachmentMeta } from '@workspace/lib'
 import {
     RiAlertLine,
     RiCloseLine,
+    RiImageAddLine,
     RiSendPlane2Line,
     RiSparkling2Line,
 } from '@remixicon/react'
@@ -23,6 +25,7 @@ import { MessageScroller } from '@workspace/ui/components/message-scroller'
 import { Spinner } from '@workspace/ui/components/spinner'
 import { cn } from '@workspace/ui/lib/utils'
 
+import { taskAttachmentUrl } from '../tasks/task-attachments'
 import { ChatMessage } from './chat-message'
 import { useAIChat } from './use-ai-chat'
 import { isDescriptionEmpty } from './chat-types'
@@ -35,6 +38,8 @@ interface AIChatPanelProps {
     taskId: string
     taskTitle: string
     description: string | null
+    /** Сохранённые изображения задания: их можно приложить к сообщению. */
+    attachments?: TaskAttachmentMeta[]
     /**
      * Закрыть панель. Если не передан, кнопка закрытия в шапке не рендерится —
      * так убирается дубль крестика в модальном окне задачи, где закрытие
@@ -64,11 +69,13 @@ export function AIChatPanel({
     taskId,
     taskTitle,
     description,
+    attachments = [],
     onClose,
     layout = 'modal',
     seamless = false,
 }: AIChatPanelProps) {
     const [draft, setDraft] = useState('')
+    const [selectedAttachmentIds, setSelectedAttachmentIds] = useState<string[]>([])
     const inputRef = useRef<HTMLTextAreaElement>(null)
     const {
         messages,
@@ -81,16 +88,29 @@ export function AIChatPanel({
     } = useAIChat({ taskId, description })
 
     const isEmptyDescription = isDescriptionEmpty(description)
-    const canSend = draft.trim().length > 0 && !isStreaming && !isLoadingHistory
+    const canSend =
+        (draft.trim().length > 0 || selectedAttachmentIds.length > 0) &&
+        !isStreaming &&
+        !isLoadingHistory
+
+    function toggleAttachment(attachmentId: string) {
+        setSelectedAttachmentIds((current) =>
+            current.includes(attachmentId)
+                ? current.filter((id) => id !== attachmentId)
+                : [...current, attachmentId]
+        )
+    }
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault()
         if (!canSend) return
 
         const text = draft
+        const attachmentIds = selectedAttachmentIds
         setDraft('')
+        setSelectedAttachmentIds([])
         clearError()
-        void sendMessage(text)
+        void sendMessage(text, attachmentIds)
         inputRef.current?.focus()
     }
 
@@ -206,6 +226,48 @@ export function AIChatPanel({
                 aria-describedby="task-ai-chat-hint"
                 onSubmit={handleSubmit}
             >
+                {attachments.length > 0 ? (
+                    <div className="flex flex-col gap-1.5">
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <RiImageAddLine aria-hidden="true" />
+                            Прикрепить изображение задания
+                        </span>
+                        <ul className="flex flex-wrap gap-2" aria-label="Изображения задания">
+                            {attachments.map((attachment, index) => {
+                                const isSelected = selectedAttachmentIds.includes(attachment.id)
+                                return (
+                                    <li key={attachment.id}>
+                                        <button
+                                            type="button"
+                                            aria-pressed={isSelected}
+                                            aria-label={`Прикрепить изображение ${index + 1}`}
+                                            onClick={() => toggleAttachment(attachment.id)}
+                                            className={cn(
+                                                'relative block overflow-hidden rounded-lg ring-1 transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                                                isSelected
+                                                    ? 'ring-2 ring-primary'
+                                                    : 'ring-foreground/10 hover:ring-foreground/30'
+                                            )}
+                                        >
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img
+                                                src={taskAttachmentUrl(taskId, attachment.id)}
+                                                alt={`Изображение задания ${index + 1}`}
+                                                className="size-12 object-cover"
+                                            />
+                                            {isSelected ? (
+                                                <span className="absolute inset-0 flex items-center justify-center bg-primary/30 text-xs font-semibold">
+                                                    ✓
+                                                </span>
+                                            ) : null}
+                                        </button>
+                                    </li>
+                                )
+                            })}
+                        </ul>
+                    </div>
+                ) : null}
+
                 <Field data-invalid={isEmptyDescription}>
                     <FieldLabel htmlFor="task-ai-chat-input" className="sr-only">
                         Сообщение ИИ-помощнику
@@ -245,8 +307,13 @@ export function AIChatPanel({
 
                 <p id="task-ai-chat-hint" className="text-xs text-muted-foreground">
                     {isEmptyDescription
-                        ? 'Добавьте описание задачи — без него ИИ-помощник не сможет ответить.'
+                        ? 'Добавьте описание задачи или приложите изображение — без них ИИ-помощник не сможет ответить.'
                         : 'Enter — отправить, Shift+Enter — новая строка. ИИ может ошибаться.'}
+                    {selectedAttachmentIds.length > 0 ? (
+                        <span className="ms-1">
+                            Приложено изображений: {selectedAttachmentIds.length}.
+                        </span>
+                    ) : null}
                     {dailyLimit ? (
                         <span className="ms-1">
                             Токенов за сутки: {dailyLimit.used}/{dailyLimit.limit}.

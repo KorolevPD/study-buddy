@@ -1,19 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { prismaMock, authMock } = vi.hoisted(() => ({
-    prismaMock: {
+const { prismaMock, authMock } = vi.hoisted(() => {
+    const prismaMock = {
         task: {
             create: vi.fn(),
             updateMany: vi.fn(),
+            update: vi.fn(),
             findFirst: vi.fn(),
             deleteMany: vi.fn(),
             findMany: vi.fn(),
         },
-    },
-    authMock: {
-        getCurrentUser: vi.fn(),
-    },
-}))
+        taskAttachment: {
+            deleteMany: vi.fn(),
+        },
+        $transaction: vi.fn(),
+    }
+    return {
+        prismaMock,
+        authMock: {
+            getCurrentUser: vi.fn(),
+        },
+    }
+})
 
 vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }))
 vi.mock('@/lib/auth', () => authMock)
@@ -22,6 +30,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 import {
     createTaskAction,
     deleteTaskAction,
+    deleteTaskAttachmentAction,
     getTasksAction,
     updateTaskAction,
     updateTaskPeriodAction,
@@ -57,7 +66,38 @@ const validCreateInput = {
 beforeEach(() => {
     vi.clearAllMocks()
     authMock.getCurrentUser.mockResolvedValue(USER)
+    prismaMock.$transaction.mockImplementation(
+        async (callback: (transaction: typeof prismaMock) => unknown) =>
+            callback(prismaMock)
+    )
 })
+
+const PNG_BYTES = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01,
+])
+
+function taskFormData(
+    values: Partial<Record<string, string>> = {},
+    files: File[] = []
+): FormData {
+    const formData = new FormData()
+    const base = {
+        title: 'Контрольная',
+        description: 'Подготовиться',
+        startDate: '2026-12-04',
+        endDate: '2026-12-06',
+        ...values,
+    }
+    for (const [key, value] of Object.entries(base)) {
+        if (value !== undefined) formData.append(key, value)
+    }
+    for (const file of files) formData.append('attachments', file)
+    return formData
+}
+
+function imageFile(type: string, bytes: Uint8Array = PNG_BYTES, name = 'task.png'): File {
+    return new File([bytes as BlobPart], name, { type })
+}
 
 describe('Создание задачи', () => {
     it('не должен создавать задачу без авторизации', async () => {
@@ -375,6 +415,9 @@ describe('Выборка задач за диапазон', () => {
                 description: 'Подготовиться',
                 startDate: '2026-12-04',
                 endDate: '2026-12-06',
+                groupId: null,
+                canEdit: true,
+                attachments: [],
             },
         ])
         expect(prismaMock.task.findMany).toHaveBeenCalledWith({
@@ -383,6 +426,18 @@ describe('Выборка задач за диапазон', () => {
                 startDate: { lte: new Date('2027-01-10T00:00:00.000Z') },
                 endDate: { gte: new Date('2026-11-30T00:00:00.000Z') },
             },
+            select: expect.objectContaining({
+                id: true,
+                userId: true,
+                groupId: true,
+                title: true,
+                description: true,
+                startDate: true,
+                endDate: true,
+                attachments: expect.objectContaining({
+                    select: { id: true, mimeType: true, sizeBytes: true, position: true },
+                }),
+            }),
             orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }],
         })
     })
@@ -416,5 +471,262 @@ describe('Выборка задач за диапазон', () => {
         expect(result.ok).toBe(false)
         if (result.ok) throw new Error('ожидалась ошибка')
         expect(result.formError).toBe('Не удалось загрузить задачи')
+    })
+})
+
+describe('Групповые задания (Issue #59)', () => {
+    it('должен создавать задание для всей группы от имени старосты', async () => {
+        // Дано: староста группы g1 включает «Для всей группы»
+        authMock.getCurrentUser.mockResolvedValue({
+            ...USER,
+            id: 'h1',
+            role: 'HEADMAN' as const,
+            groupId: 'g1',
+        })
+        prismaMock.task.create.mockResolvedValue({
+            ...TASK_RECORD,
+            userId: 'h1',
+            groupId: 'g1',
+        })
+
+        // Когда: он сохраняет форму
+        const result = await createTaskAction(
+            taskFormData({ groupForAll: 'true' })
+        )
+
+        // Тогда: задание привязано к группе пользователя
+        expect(result.ok).toBe(true)
+        if (!result.ok) throw new Error('ожидался успех')
+        expect(result.task?.groupId).toBe('g1')
+        expect(result.task?.canEdit).toBe(true)
+        const createArgs = prismaMock.task.create.mock.calls[0]?.[0] as {
+            data: { groupId?: string | null }
+        }
+        expect(createArgs.data.groupId).toBe('g1')
+    })
+
+    it('не должен разрешать студенту создавать групповое задание', async () => {
+        // Дано: студент подставляет groupForAll=true
+        prismaMock.task.create.mockResolvedValue({ ...TASK_RECORD, groupId: null })
+
+        // Когда: форма отправлена
+        await createTaskAction(taskFormData({ groupForAll: 'true' }))
+
+        // Тогда: поле groupId не устанавливается, задание остаётся личным
+        const createArgs = prismaMock.task.create.mock.calls[0]?.[0] as {
+            data: Record<string, unknown>
+        }
+        expect(createArgs.data).not.toHaveProperty('groupId')
+    })
+
+    it('должен сохранять вложения вместе с заданием в одном create', async () => {
+        // Дано: пользователь прикрепил PNG
+        prismaMock.task.create.mockResolvedValue({
+            ...TASK_RECORD,
+            attachments: [
+                { id: 'a1', mimeType: 'image/png', sizeBytes: PNG_BYTES.byteLength, position: 0 },
+            ],
+        })
+
+        // Когда: он отправляет форму с файлом
+        const result = await createTaskAction(
+            taskFormData({}, [imageFile('image/png')])
+        )
+
+        // Тогда: вложение записывается вложенным create без отдельного запроса
+        expect(result.ok).toBe(true)
+        if (!result.ok) throw new Error('ожидался успех')
+        expect(result.task?.attachments).toEqual([
+            { id: 'a1', mimeType: 'image/png', sizeBytes: PNG_BYTES.byteLength, position: 0 },
+        ])
+        const createArgs = prismaMock.task.create.mock.calls[0]?.[0] as {
+            data: {
+                attachments?: {
+                    create: Array<{
+                        data: Buffer
+                        mimeType: string
+                        sizeBytes: number
+                        position: number
+                    }>
+                }
+            }
+        }
+        expect(createArgs.data.attachments?.create).toHaveLength(1)
+        expect(createArgs.data.attachments?.create[0]).toMatchObject({
+            mimeType: 'image/png',
+            sizeBytes: PNG_BYTES.byteLength,
+            position: 0,
+        })
+        expect(createArgs.data.attachments?.create[0]?.data).toEqual(
+            Buffer.from(PNG_BYTES)
+        )
+    })
+
+    it('должен отклонять GIF, но сохранять задание без вложений', async () => {
+        // Дано: выбран неподдерживаемый тип image/gif
+        prismaMock.task.create.mockResolvedValue(TASK_RECORD)
+
+        // Когда: форма отправлена
+        const result = await createTaskAction(
+            taskFormData({}, [imageFile('image/gif', PNG_BYTES, 'anim.gif')])
+        )
+
+        // Тогда: задание сохраняется, файл пропущен, в ответе понятное предупреждение
+        expect(result.ok).toBe(true)
+        if (!result.ok) throw new Error('ожидался успех')
+        expect(result.message).toContain('Вложения отклонены')
+        const createArgs = prismaMock.task.create.mock.calls[0]?.[0] as {
+            data: Record<string, unknown>
+        }
+        expect(createArgs.data).not.toHaveProperty('attachments')
+    })
+
+    it('должен отклонять подменённый MIME по сигнатуре, но сохранять задание', async () => {
+        // Дано: файл объявлен PNG, но внутри байты JPEG
+        prismaMock.task.create.mockResolvedValue(TASK_RECORD)
+        const fakePng = imageFile(
+            'image/png',
+            new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
+            'fake.png'
+        )
+
+        // Когда: форма отправлена
+        const result = await createTaskAction(taskFormData({}, [fakePng]))
+
+        // Тогда: сервер не пишет поддельный файл, задание сохранено
+        expect(result.ok).toBe(true)
+        if (!result.ok) throw new Error('ожидался успех')
+        expect(result.message).toContain('не совпадает')
+        const createArgs = prismaMock.task.create.mock.calls[0]?.[0] as {
+            data: Record<string, unknown>
+        }
+        expect(createArgs.data).not.toHaveProperty('attachments')
+    })
+
+    it('должен отклонять шестое изображение и не сохранять задание', async () => {
+        // Дано: к форме прикреплено 6 файлов
+        const files = Array.from({ length: 6 }, (_, index) =>
+            imageFile('image/png', PNG_BYTES, `task-${index}.png`)
+        )
+
+        // Когда: форма отправлена
+        const result = await createTaskAction(taskFormData({}, files))
+
+        // Тогда: ошибка количества, частично записанных данных нет
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toBe(
+            'К заданию можно прикрепить не больше 5 изображений'
+        )
+        expect(prismaMock.task.create).not.toHaveBeenCalled()
+    })
+
+    it('должен добавлять вложение при редактировании своей задачи', async () => {
+        // Дано: личная задача пользователя без вложений
+        prismaMock.task.findFirst.mockResolvedValue({
+            ...TASK_RECORD,
+            groupId: null,
+            attachments: [],
+        })
+        prismaMock.task.update.mockResolvedValue({
+            ...TASK_RECORD,
+            attachments: [
+                { id: 'a1', mimeType: 'image/png', sizeBytes: PNG_BYTES.byteLength, position: 0 },
+            ],
+        })
+
+        // Когда: пользователь редактирует задачу и прикрепляет PNG
+        const result = await updateTaskAction(
+            taskFormData({ id: 't1' }, [imageFile('image/png')])
+        )
+
+        // Тогда: задание и вложение сохраняются в одной транзакции
+        expect(result.ok).toBe(true)
+        if (!result.ok) throw new Error('ожидался успех')
+        expect(prismaMock.$transaction).toHaveBeenCalledTimes(1)
+        expect(prismaMock.task.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { id: 't1' },
+                data: expect.objectContaining({
+                    attachments: { create: [expect.objectContaining({ position: 0 })] },
+                }),
+            })
+        )
+    })
+
+    it('не должен позволять студенту удалить вложение чужого группового задания', async () => {
+        // Дано: групповое задание создано другим пользователем
+        prismaMock.task.findFirst.mockResolvedValue({
+            id: 't1',
+            userId: 'teacher-1',
+            groupId: 'g1',
+        })
+
+        // Когда: студент напрямую вызывает действие удаления вложения
+        const result = await deleteTaskAttachmentAction({
+            taskId: 't1',
+            attachmentId: 'a1',
+        })
+
+        // Тогда: доступ запрещён, вложение не удаляется
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toBe('Нет доступа к задаче')
+        expect(prismaMock.taskAttachment.deleteMany).not.toHaveBeenCalled()
+    })
+
+    it('должен удалять вложение своей задачи', async () => {
+        // Дано: личная задача со вложением
+        prismaMock.task.findFirst.mockResolvedValue({
+            id: 't1',
+            userId: 'u1',
+            groupId: null,
+        })
+        prismaMock.taskAttachment.deleteMany.mockResolvedValue({ count: 1 })
+
+        // Когда: пользователь удаляет вложение в форме
+        const result = await deleteTaskAttachmentAction({
+            taskId: 't1',
+            attachmentId: 'a1',
+        })
+
+        // Тогда: запись вложения удалена из БД
+        expect(result.ok).toBe(true)
+        expect(prismaMock.taskAttachment.deleteMany).toHaveBeenCalledWith({
+            where: { id: 'a1', taskId: 't1' },
+        })
+    })
+
+    it('должен возвращать групповые задания студенту группы только на чтение', async () => {
+        // Дано: студент группы g1, в БД есть чужое групповое задание
+        authMock.getCurrentUser.mockResolvedValue({
+            ...USER,
+            groupId: 'g1',
+        })
+        prismaMock.task.findMany.mockResolvedValue([
+            { ...TASK_RECORD, userId: 'teacher-1', groupId: 'g1', attachments: [] },
+        ])
+
+        // Когда: календарь запрашивает задачи
+        const result = await getTasksAction({
+            startDate: '2026-11-30',
+            endDate: '2027-01-10',
+        })
+
+        // Тогда: выборка ищет свои и групповые задания, редактирование запрещено
+        expect(prismaMock.task.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({
+                    OR: [{ userId: 'u1' }, { groupId: 'g1' }],
+                }),
+            })
+        )
+        expect(result.ok).toBe(true)
+        if (!result.ok) throw new Error('ожидался успех')
+        expect(result.tasks[0]).toMatchObject({
+            id: 't1',
+            groupId: 'g1',
+            canEdit: false,
+        })
     })
 })

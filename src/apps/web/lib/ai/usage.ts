@@ -9,6 +9,13 @@
 /** Сколько символов в среднем приходится на один токен при fallback-оценке. */
 export const TOKEN_FALLBACK_CHARS_PER_TOKEN = 3.5
 
+/**
+ * Грубая оценка токенов одного изображения, если провайдер не вернул `usage`.
+ * Для vision-запросов основной источник — `usage` провайдера; эта константа
+ * не даёт дневному лимиту занизиться до нуля при сбое учёта.
+ */
+export const VISION_IMAGE_FALLBACK_TOKENS = 765
+
 export interface TokenUsage {
     /** Токены системного промпта и истории, если провайдер их вернул. */
     promptTokens: number
@@ -57,8 +64,10 @@ export function resolveTokenUsage(params: {
     completionText: string
     /** Сырой usage из ответа провайдера. */
     usage?: RawProviderUsage
+    /** Количество изображений в запросе: учитывается только в fallback-оценке. */
+    imageCount?: number
 }): TokenUsage {
-    const { promptTexts, completionText, usage } = params
+    const { promptTexts, completionText, usage, imageCount = 0 } = params
 
     const promptTokens = toNonNegativeNumber(usage?.prompt_tokens)
     const completionTokens = toNonNegativeNumber(usage?.completion_tokens)
@@ -78,10 +87,12 @@ export function resolveTokenUsage(params: {
         }
     }
 
+    const imageTokens = imageCount * VISION_IMAGE_FALLBACK_TOKENS
+
     return {
-        promptTokens: estimateTokensForTexts(promptTexts),
+        promptTokens: estimateTokensForTexts(promptTexts) + imageTokens,
         completionTokens: estimateTokens(completionText),
-        totalTokens: estimateTokensForTexts([...promptTexts, completionText]),
+        totalTokens: estimateTokensForTexts([...promptTexts, completionText]) + imageTokens,
         estimated: true,
     }
 }

@@ -3,9 +3,11 @@
 import type { ReactNode } from 'react'
 import { formatDateRangeLabel, type CalendarTask } from '@workspace/lib'
 import { RiDeleteBin6Line, RiEditLine } from '@remixicon/react'
+import { Badge } from '@workspace/ui/components/badge'
 import { cn } from '@workspace/ui/lib/utils'
 
 import { IconActionButton } from '../common/icon-action-button'
+import { TaskAttachments } from './task-attachments'
 
 export interface TaskInfoProps {
     task: CalendarTask
@@ -39,23 +41,29 @@ export function TaskInfo({
     children,
     className,
 }: TaskInfoProps) {
+    // Групповое задание читают все студенты группы, но менять его могут
+    // только автор, TEACHER и ADMIN (Issue #59).
+    const canEdit = task.canEdit !== false
+
     return (
         <div
             data-slot="task-info"
             className={cn('relative flex h-full min-h-0 flex-col gap-4', className)}
         >
-            <div className="absolute end-0 top-0 z-10 flex gap-1">
-                <IconActionButton
-                    label="Редактировать"
-                    icon={<RiEditLine aria-hidden="true" />}
-                    onClick={onEdit}
-                />
-                <IconActionButton
-                    label="Удалить"
-                    icon={<RiDeleteBin6Line aria-hidden="true" />}
-                    onClick={onDelete}
-                />
-            </div>
+            {canEdit ? (
+                <div className="absolute end-0 top-0 z-10 flex gap-1">
+                    <IconActionButton
+                        label="Редактировать"
+                        icon={<RiEditLine aria-hidden="true" />}
+                        onClick={onEdit}
+                    />
+                    <IconActionButton
+                        label="Удалить"
+                        icon={<RiDeleteBin6Line aria-hidden="true" />}
+                        onClick={onDelete}
+                    />
+                </div>
+            ) : null}
 
             <header className="flex flex-col gap-1.5 pe-20">
                 {title ?? (
@@ -63,9 +71,14 @@ export function TaskInfo({
                         {task.title}
                     </h1>
                 )}
-                <p className="text-sm text-muted-foreground">
-                    {formatDateRangeLabel(task.startDate, task.endDate)}
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm text-muted-foreground">
+                        {formatDateRangeLabel(task.startDate, task.endDate)}
+                    </p>
+                    {task.groupId ? (
+                        <Badge variant="secondary">Для всей группы</Badge>
+                    ) : null}
+                </div>
             </header>
 
             <div className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words text-sm">
@@ -75,6 +88,8 @@ export function TaskInfo({
                     <span className="text-muted-foreground">Описание не добавлено</span>
                 )}
             </div>
+
+            <TaskAttachments taskId={task.id} attachments={task.attachments} />
 
             {children}
         </div>
