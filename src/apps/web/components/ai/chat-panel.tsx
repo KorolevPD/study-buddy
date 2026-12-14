@@ -35,13 +35,23 @@ interface AIChatPanelProps {
     taskId: string
     taskTitle: string
     description: string | null
-    onClose: () => void
+    /**
+     * Закрыть панель. Если не передан, кнопка закрытия в шапке не рендерится —
+     * так убирается дубль крестика в модальном окне задачи, где закрытие
+     * выполняет отдельная кнопка окна.
+     */
+    onClose?: () => void
     /**
      * `modal` — панель внутри модальной карточки: на мобильном поверх экрана,
      * на десктопе — правая колонка (не уже 640 px).
      * `page` — панель на полноценной странице задания: заполняет свою колонку.
      */
     layout?: 'modal' | 'page'
+    /**
+     * Убрать внешнее скругление, рамку и фон — панель встраивается вплотную
+     * к краям окна (используется в модальной карточке задания).
+     */
+    seamless?: boolean
 }
 
 /**
@@ -56,6 +66,7 @@ export function AIChatPanel({
     description,
     onClose,
     layout = 'modal',
+    seamless = false,
 }: AIChatPanelProps) {
     const [draft, setDraft] = useState('')
     const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -91,7 +102,10 @@ export function AIChatPanel({
                 'flex flex-col',
                 layout === 'page'
                     ? // Полная страница: колонка заполняет отведённую область.
-                      'h-full min-h-0 w-full rounded-2xl bg-card ring-1 ring-foreground/10'
+                      // `seamless` — встроена в окно без скругления, рамки и фона.
+                      seamless
+                          ? 'h-full min-h-0 w-full bg-transparent'
+                          : 'h-full min-h-0 w-full rounded-2xl bg-card ring-1 ring-foreground/10'
                     : [
                           // Мобильный: на весь экран поверх карточки.
                           'fixed inset-0 z-50 bg-background',
@@ -100,7 +114,13 @@ export function AIChatPanel({
                       ]
             )}
         >
-            <header className="flex items-start gap-3 border-b p-4">
+            <header
+                className={cn(
+                    'flex items-start gap-3 border-b',
+                    // В модальном окне сверху справа стоят кнопки окна — резервируем под них место.
+                    seamless ? 'ps-4 pe-24 pt-4 pb-4' : 'p-4'
+                )}
+            >
                 <Image
                     src={MASCOT_SRC}
                     alt="Маскот Study-Buddy"
@@ -114,15 +134,17 @@ export function AIChatPanel({
                         Я помогу разобраться в задании, объясню материал и подскажу решение!
                     </p>
                 </div>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Закрыть панель ИИ-помощника"
-                    onClick={onClose}
-                >
-                    <RiCloseLine aria-hidden="true" />
-                </Button>
+                {onClose ? (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Закрыть панель ИИ-помощника"
+                        onClick={onClose}
+                    >
+                        <RiCloseLine aria-hidden="true" />
+                    </Button>
+                ) : null}
             </header>
 
             <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3">

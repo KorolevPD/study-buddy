@@ -181,4 +181,75 @@ describe('Единое модальное окно задачи', () => {
         expect(onClose).toHaveBeenCalledTimes(1)
         expect(routerMock.push).toHaveBeenCalledWith(`/tasks/${TASK.id}`)
     })
+
+    it('должен показывать ровно одну кнопку закрытия и не дублировать её в панели ИИ', async () => {
+        // Дано: открыто модальное окно задачи
+        renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: в углу окна одна кнопка закрытия, у панели ИИ кнопки закрытия нет
+        expect(screen.getByRole('button', { name: 'Закрыть окно задачи' })).toBeInTheDocument()
+        expect(
+            screen.queryByRole('button', { name: 'Закрыть панель ИИ-помощника' })
+        ).not.toBeInTheDocument()
+        expect(screen.getAllByRole('button', { name: /Закрыть/ })).toHaveLength(1)
+    })
+
+    it('должен встраивать панель ИИ вплотную к краям окна — без отступов, скругления и рамки', async () => {
+        // Дано/Когда: открыто модальное окно задачи
+        renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: у панели нет скругления и рамки, а обёртка не добавляет внутренние отступы
+        const panel = document.getElementById('task-ai-panel')
+        expect(panel).not.toBeNull()
+        expect(panel?.className).not.toContain('rounded-2xl')
+        expect(panel?.className).not.toContain('ring-1')
+        const wrapper = panel?.parentElement
+        expect(wrapper?.className).not.toContain('p-4')
+        expect(wrapper?.className).not.toContain('md:p-5')
+    })
+
+    it('должен ставить иконку «Открыть страницу» слева от кнопки закрытия в правом верхнем углу', async () => {
+        // Дано/Когда: открыто модальное окно задачи
+        renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: обе кнопки-иконки в одном углу, «Открыть страницу» — левее закрытия
+        const openPage = screen.getByRole('button', { name: 'Открыть страницу' })
+        const close = screen.getByRole('button', { name: 'Закрыть окно задачи' })
+        expect(openPage).toHaveClass('size-8')
+        expect(close).toHaveClass('size-8')
+        expect(
+            openPage.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy()
+    })
+
+    it('должен показывать всплывающую подсказку с названием действия у кнопки-иконки', async () => {
+        // Дано: открыто модальное окно задачи
+        renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Когда: пользователь наводит указатель на иконку «Открыть страницу»
+        fireEvent.pointerEnter(screen.getByRole('button', { name: 'Открыть страницу' }))
+
+        // Тогда: появляется подсказка с названием действия
+        expect(await screen.findByText('Открыть страницу')).toBeInTheDocument()
+    })
+
+    it('должен оформлять «Редактировать» и «Удалить» иконками без видимого текста', async () => {
+        // Дано/Когда: открыто модальное окно задачи
+        renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: кнопки действий — иконки с доступным именем и без текстовой подписи
+        const edit = screen.getByRole('button', { name: 'Редактировать' })
+        const remove = screen.getByRole('button', { name: 'Удалить' })
+        expect(edit.textContent).toBe('')
+        expect(remove.textContent).toBe('')
+        expect(edit).toHaveAttribute('aria-label', 'Редактировать')
+        expect(remove).toHaveAttribute('aria-label', 'Удалить')
+        expect(edit).toHaveClass('size-8')
+        expect(remove).toHaveClass('size-8')
+    })
 })

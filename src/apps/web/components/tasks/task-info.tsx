@@ -2,13 +2,10 @@
 
 import type { ReactNode } from 'react'
 import { formatDateRangeLabel, type CalendarTask } from '@workspace/lib'
-import {
-    RiDeleteBin6Line,
-    RiEditLine,
-    RiExternalLinkLine,
-} from '@remixicon/react'
-import { Button } from '@workspace/ui/components/button'
+import { RiDeleteBin6Line, RiEditLine } from '@remixicon/react'
 import { cn } from '@workspace/ui/lib/utils'
+
+import { IconActionButton } from '../common/icon-action-button'
 
 export interface TaskInfoProps {
     task: CalendarTask
@@ -16,10 +13,8 @@ export interface TaskInfoProps {
     onEdit: () => void
     /** Открыть подтверждение удаления. */
     onDelete: () => void
-    /** Показать ссылку на полную страницу задачи (в модальном окне). */
-    onOpenPage?: () => void
     /**
-     * Заголовок задачи. По умолчанию рендерится `h2`. В модальном окне
+     * Заголовок задачи. По умолчанию рендерится `h1`. В модальном окне
      * передаётся `DialogTitle`, чтобы диалог оставался доступным.
      */
     title?: ReactNode
@@ -33,13 +28,13 @@ export interface TaskInfoProps {
  *
  * Используется и на полноценной странице `/tasks/<id>`, и в модальном окне
  * задачи, чтобы разметка не дублировалась. Родитель решает, как обрабатывать
- * редактирование и удаление.
+ * редактирование и удаление. Действия оформлены иконками в правом верхнем
+ * углу блока, единообразно в обоих сценариях.
  */
 export function TaskInfo({
     task,
     onEdit,
     onDelete,
-    onOpenPage,
     title,
     children,
     className,
@@ -47,9 +42,22 @@ export function TaskInfo({
     return (
         <div
             data-slot="task-info"
-            className={cn('flex h-full min-h-0 flex-col gap-4', className)}
+            className={cn('relative flex h-full min-h-0 flex-col gap-4', className)}
         >
-            <header className="flex flex-col gap-1.5">
+            <div className="absolute end-0 top-0 z-10 flex gap-1">
+                <IconActionButton
+                    label="Редактировать"
+                    icon={<RiEditLine aria-hidden="true" />}
+                    onClick={onEdit}
+                />
+                <IconActionButton
+                    label="Удалить"
+                    icon={<RiDeleteBin6Line aria-hidden="true" />}
+                    onClick={onDelete}
+                />
+            </div>
+
+            <header className="flex flex-col gap-1.5 pe-20">
                 {title ?? (
                     <h1 className="break-words font-heading text-xl font-semibold tracking-tight">
                         {task.title}
@@ -66,23 +74,6 @@ export function TaskInfo({
                 ) : (
                     <span className="text-muted-foreground">Описание не добавлено</span>
                 )}
-            </div>
-
-            <div className="mt-auto flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
-                <Button type="button" variant="outline" onClick={onEdit}>
-                    <RiEditLine aria-hidden="true" />
-                    Редактировать
-                </Button>
-                <Button type="button" variant="destructive" onClick={onDelete}>
-                    <RiDeleteBin6Line aria-hidden="true" />
-                    Удалить
-                </Button>
-                {onOpenPage ? (
-                    <Button type="button" variant="secondary" onClick={onOpenPage}>
-                        <RiExternalLinkLine aria-hidden="true" />
-                        Открыть страницу
-                    </Button>
-                ) : null}
             </div>
 
             {children}
