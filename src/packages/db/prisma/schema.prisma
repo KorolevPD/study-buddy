@@ -30,6 +30,7 @@ model User {
   role          Role     @default(STUDENT)
   avatarUrl     String?
   groupId       String?
+  programId     String?
   pointsBalance Int      @default(0)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -37,8 +38,46 @@ model User {
   passwordResetTokens PasswordResetToken[]
   tasks               Task[]
   aiChats             AIChat[]
+  program             StudyProgram?        @relation(fields: [programId], references: [id], onDelete: SetNull)
 
   @@index([groupId])
+  @@index([programId])
+}
+
+// Образовательная программа УрФУ, загруженная из каталога (Issue #54).
+// Уникальный ключ — id программы на сайте УрФУ (urfuId): код направления не уникален.
+model StudyProgram {
+  id            String   @id @default(cuid())
+  urfuId        String   @unique
+  directionCode String
+  programName   String
+  directionName String
+  year          Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  documents ProgramDocument[]
+  users     User[]
+
+  @@index([directionCode])
+  @@index([year])
+}
+
+// Документ программы: PDF, скачанный со страницы документов УрФУ в Storage.
+// Уникальность — по паре «программа + путь источника»: повторное скачивание перезаписывает запись.
+model ProgramDocument {
+  id          String       @id @default(cuid())
+  programId   String
+  program     StudyProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  title       String
+  sourcePath  String
+  storagePath String
+  publicUrl   String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([programId, sourcePath])
+  @@index([programId])
 }
 
 model Task {

@@ -4,6 +4,9 @@ import { avatarExtensionForMime, type AvatarMimeType } from '@workspace/lib'
 /** Публичный bucket для аватаров (см. Issue #10 и ARCHITECTURE.md §4.5). */
 export const AVATAR_BUCKET = 'avatars'
 
+/** Публичный bucket для PDF образовательных программ (см. Issue #54). */
+export const PROGRAM_DOCUMENTS_BUCKET = 'program-documents'
+
 /** Создаёт Storage-клиент с сервисным ключом. Бросает, если окружение не настроено. */
 function getStorageClient() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -62,4 +65,26 @@ export async function removeUserAvatar(userId: string): Promise<void> {
     if (removeError) {
         throw new Error(removeError.message)
     }
+}
+
+/**
+ * Загружает (перезаписывает) PDF программы в публичный bucket `program-documents`.
+ * `path` уже включает каталог программы. Возвращает публичный URL объекта.
+ */
+export async function uploadProgramDocument(
+    path: string,
+    data: ArrayBuffer | Uint8Array
+): Promise<string> {
+    const storage = getStorageClient()
+
+    const { error } = await storage.from(PROGRAM_DOCUMENTS_BUCKET).upload(path, data, {
+        contentType: 'application/pdf',
+        upsert: true,
+    })
+    if (error) {
+        throw new Error(error.message)
+    }
+
+    const { data: publicData } = storage.from(PROGRAM_DOCUMENTS_BUCKET).getPublicUrl(path)
+    return publicData.publicUrl
 }

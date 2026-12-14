@@ -35,7 +35,12 @@
 - **Institute** (1) → (N) **Faculty**
 - **Faculty** (1) → (N) **Group**
 - **Group** (1) → (N) **User** (студенты и староста)
-- **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId`, `pointsBalance`.
+- **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId`, `programId` (nullable), `pointsBalance`.
+
+### Образовательные программы (Issue #54)
+- **StudyProgram**: `id`, `urfuId` (уникальный id программы на сайте УрФУ), `directionCode` (код направления, например `09.03.01`, **не уникален**), `programName`, `directionName`, `year`, `createdAt`, `updatedAt`. Загружается из каталога `programms.edu.urfu.ru`; идемпотентный импорт обновляет записи по `urfuId`.
+- **ProgramDocument**: `id`, `programId` (StudyProgram), `title` (может повторяться), `sourcePath` (путь файла на сайте УрФУ), `storagePath` (путь в бакете), `publicUrl`, `createdAt`, `updatedAt`. Уникальность — по `(programId, sourcePath)`, поэтому повторное скачивание перезаписывает запись, а не дублирует.
+- **User.programId** — выбранная пользователем образовательная программа (`onDelete: SetNull`).
 
 ### Задания и дедлайны
 - **Task**: персональная задача календаря: `id`, `title`, `description` (nullable), `startDate` (date), `endDate` (date), `userId` (User), `createdAt`, `updatedAt`. Пользователь видит, редактирует и удаляет только свои задачи — проверка владельца выполняется на сервере. Даты можно менять перетаскиванием/растягиванием на календаре через Server Action `updateTaskPeriodAction`. **Приоритет задачи не хранится в БД** — он пересчитывается на лету функцией `calculateTaskPriority` из `@workspace/lib` по текущей дате и используется только для окрашивания (красный/жёлтый/зелёный).
@@ -87,6 +92,7 @@
 - **Хранилище:** Supabase Storage.
 - **Файлы заданий:** bucket `task-files`.
 - **Аватары:** публичный bucket `avatars`, публичный URL хранится в `User.avatarUrl` (Issue #10).
+- **Документы программ:** публичный bucket `program-documents`. PDF скачиваются с сайта УрФУ и сохраняются по пути `<urfuId>_<slug названия программы>/<id файла>.pdf`. Публичный URL хранится в `ProgramDocument.publicUrl`, документ открывается по прямой ссылке. Повторная загрузка перезаписывает объект (`upsert`). Подписи `.sig` не скачиваются (Issue #54).
 - **Загрузка:** Через Server Action с использованием `FormData`.
 
 ## 5. Переменные окружения (.env)

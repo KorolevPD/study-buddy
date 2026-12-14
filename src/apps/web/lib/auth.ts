@@ -18,6 +18,7 @@ export interface SessionUser {
     role: Role
     avatarUrl: string | null
     groupId: string | null
+    programId: string | null
     pointsBalance: number
 }
 
@@ -35,6 +36,7 @@ const USER_SELECT = {
     role: true,
     avatarUrl: true,
     groupId: true,
+    programId: true,
     pointsBalance: true,
 } as const
 
