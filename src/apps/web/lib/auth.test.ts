@@ -18,7 +18,7 @@ const USER = {
     email: 'anna@example.ru',
     name: 'Анна',
     role: 'STUDENT' as const,
-    avatarUrl: null,
+    avatarUpdatedAt: null as Date | null,
     groupId: null,
     programId: 'p1',
     mustChangePassword: false,
@@ -58,6 +58,32 @@ describe('Чтение текущего пользователя', () => {
                 select: expect.objectContaining({ programId: true }),
             })
         )
+    })
+
+    it('должен строить локальный URL аватара из времени обновления', async () => {
+        // Дано: у пользователя сохранён аватар в БД
+        cookieStore.get.mockReturnValue({ name: SESSION_COOKIE, value: sessionToken() })
+        const avatarUpdatedAt = new Date('2026-12-14T10:00:00.000Z')
+        prismaMock.user.findUnique.mockResolvedValue({ ...USER, avatarUpdatedAt })
+
+        // Когда: читаем текущего пользователя
+        const user = await getCurrentUser()
+
+        // Тогда: UI получает ссылку на маршрут отдачи аватара с версией
+        expect(user?.avatarUrl).toBe(
+            `/api/avatars/u1?v=${avatarUpdatedAt.getTime()}`
+        )
+    })
+
+    it('должен возвращать null вместо аватара, если он не загружен', async () => {
+        // Дано: у пользователя нет аватара
+        authenticate()
+
+        // Когда: читаем текущего пользователя
+        const user = await getCurrentUser()
+
+        // Тогда: UI показывает инициалы
+        expect(user?.avatarUrl).toBeNull()
     })
 })
 

@@ -35,16 +35,16 @@
 - **Institute** (1) → (N) **Faculty**
 - **Faculty** (1) → (N) **Group**
 - **Group** (1) → (N) **User** (студенты и староста)
-- **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId`, `programId` (nullable), `mustChangePassword` (обязательная смена пароля после bootstrap), `pointsBalance`.
+- **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId`, `programId` (nullable), `mustChangePassword` (обязательная смена пароля после bootstrap), `pointsBalance`, `avatarData`/`avatarMimeType`/`avatarUpdatedAt` (аватар хранится в БД, Issue #56).
 
 ### Образовательные программы (Issue #54)
 - **StudyProgram**: `id`, `urfuId` (уникальный id программы на сайте УрФУ), `directionCode` (код направления, например `09.03.01`, **не уникален**), `programName`, `directionName`, `year`, `createdAt`, `updatedAt`. Загружается из каталога `programms.edu.urfu.ru`; идемпотентный импорт обновляет записи по `urfuId`.
-- **ProgramDocument**: `id`, `programId` (StudyProgram), `title` (может повторяться), `sourcePath` (путь файла на сайте УрФУ), `storagePath` (путь в бакете), `publicUrl`, `createdAt`, `updatedAt`. Уникальность — по `(programId, sourcePath)`, поэтому повторное скачивание перезаписывает запись, а не дублирует.
+- **ProgramDocument**: `id`, `programId` (StudyProgram), `title` (может повторяться), `sourcePath` (путь файла на сайте УрФУ), `data` (PDF в БД, `bytea`), `sizeBytes`, `createdAt`, `updatedAt`. Уникальность — по `(programId, sourcePath)`, поэтому повторное скачивание перезаписывает запись, а не дублирует. У записей без `data` (созданы до Issue #56) файл нужно скачать заново.
 - **User.programId** — выбранная пользователем образовательная программа (`onDelete: SetNull`).
 
 ### Задания и дедлайны
 - **Task**: персональная задача календаря: `id`, `title`, `description` (nullable), `startDate` (date), `endDate` (date), `userId` (User), `createdAt`, `updatedAt`. Пользователь видит, редактирует и удаляет только свои задачи — проверка владельца выполняется на сервере. Даты можно менять перетаскиванием/растягиванием на календаре через Server Action `updateTaskPeriodAction`. **Приоритет задачи не хранится в БД** — он пересчитывается на лету функцией `calculateTaskPriority` из `@workspace/lib` по текущей дате и используется только для окрашивания (красный/жёлтый/зелёный).
-- **TaskFile**: `id`, `taskId`, `fileUrl` (Supabase Storage).
+- **TaskFile**: `id`, `taskId`, `fileUrl`. В схеме и коде пока не реализовано — отдельная задача.
 
 ### Поинты и геймификация
 - **PointTransaction**: `id`, `userId`, `taskId`, `amount`, `createdAt`, `availableAt` (дата, когда можно тратить — следующий день).
@@ -91,11 +91,12 @@
 - **Обмен:** Создается `Redemption`, баланс уменьшается. Остатки не учитываются (MVP).
 
 ### 4.5. Файлы
-- **Хранилище:** Supabase Storage.
-- **Файлы заданий:** bucket `task-files`.
-- **Аватары:** публичный bucket `avatars`, публичный URL хранится в `User.avatarUrl` (Issue #10).
-- **Документы программ:** публичный bucket `program-documents`. PDF скачиваются с сайта УрФУ и сохраняются по пути `<urfuId>_<slug названия программы>/<id файла>.pdf`. Публичный URL хранится в `ProgramDocument.publicUrl`, документ открывается по прямой ссылке. Повторная загрузка перезаписывает объект (`upsert`). Подписи `.sig` не скачиваются (Issue #54).
+- **Хранилище:** PostgreSQL (`bytea`) через Prisma. Внешний файловый сервис и бакеты не используются (Issue #56).
+- **Аватары:** байты, MIME-тип и время обновления хранятся в `User.avatarData` / `avatarMimeType` / `avatarUpdatedAt`. UI получает ссылку `/api/avatars/<id>?v=<время обновления>`, файл отдаёт маршрут `app/api/avatars/[userId]/route.ts`. Замена аватара перезаписывает файл в той же записи, удаление очищает поля — показываются инициалы. Лимит — 5 МБ, форматы JPEG, PNG, WebP.
+- **Документы программ:** PDF скачиваются с сайта УрФУ и сохраняются в `ProgramDocument.data`, размер — в `sizeBytes`. Публичная ссылка `/api/program-documents/<id>` отдаёт файл с `Content-Type: application/pdf` через маршрут `app/api/program-documents/[id]/route.ts`. Повторная загрузка обновляет ту же запись (`upsert` по `(programId, sourcePath)`), подписи `.sig` не скачиваются. Лимит файла — 20 МБ (Issue #54, #56).
 - **Загрузка:** Через Server Action с использованием `FormData`.
+
+> **История:** до Issue #56 файлы хранились в Supabase Storage (публичные бакеты `avatars` и `program-documents`), поля `User.avatarUrl`, `ProgramDocument.storagePath` и `publicUrl` удалены миграцией `20261214150000_store_files_in_db`.
 
 ## 5. Переменные окружения (.env)
 
@@ -110,11 +111,6 @@ APP_URL="http://localhost:3000"  # базовый адрес для ссылок
 # Bootstrap-администратор (seed при развёртывании)
 ADMIN_EMAIL="admin@admin.local"
 ADMIN_PASSWORD="admin"
-
-# Supabase (если используется)
-NEXT_PUBLIC_SUPABASE_URL="..."
-NEXT_PUBLIC_SUPABASE_ANON_KEY="..."
-SUPABASE_SERVICE_ROLE_KEY="..."
 
 # AI
 AI_PROVIDER="gigachat"                # gigachat | routerai, по умолчанию gigachat
