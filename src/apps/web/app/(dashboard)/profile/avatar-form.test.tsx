@@ -41,7 +41,7 @@ beforeEach(() => {
 })
 
 describe('Форма аватара', () => {
-    it('не должен отправлять запрос в Storage для файла неподдерживаемого формата', async () => {
+    it('не должен отправлять запрос на сервер для файла неподдерживаемого формата', async () => {
         // Дано: пользователь выбрал PDF
         render(<AvatarForm name="Анна" avatarUrl={null} />)
         selectFile(screen.getByLabelText('Загрузить фото'), makeFile('application/pdf', 'doc.pdf'))
@@ -54,8 +54,8 @@ describe('Форма аватара', () => {
         expect(uploadMock).not.toHaveBeenCalled()
     })
 
-    it('не должен отправлять запрос в Storage для файла больше 2 МБ', async () => {
-        // Дано: пользователь выбрал PNG больше 2 МБ
+    it('не должен отправлять запрос на сервер для файла больше 5 МБ', async () => {
+        // Дано: пользователь выбрал PNG больше 5 МБ
         render(<AvatarForm name="Анна" avatarUrl={null} />)
         selectFile(
             screen.getByLabelText('Загрузить фото'),
@@ -90,7 +90,7 @@ describe('Форма аватара', () => {
     it('должен вызывать удаление фото, когда аватар есть', async () => {
         // Дано: у пользователя есть аватар
         deleteMock.mockResolvedValue({ ok: true, message: 'Фото удалено' })
-        render(<AvatarForm name="Анна" avatarUrl="https://cdn.supabase.co/a.png" />)
+        render(<AvatarForm name="Анна" avatarUrl="/api/avatars/u1?v=1" />)
 
         // Когда: он нажимает «Удалить фото»
         fireEvent.click(screen.getByRole('button', { name: 'Удалить фото' }))

@@ -12,7 +12,6 @@ import {
 import { getCurrentUser } from '@/lib/auth'
 import { hashPassword, verifyPassword } from '@/lib/password'
 import { prisma } from '@/lib/prisma'
-import { removeUserAvatar, uploadUserAvatar } from '@/lib/supabase-storage'
 
 const AUTH_ERROR = 'Требуется авторизация'
 const AVATAR_UPLOAD_ERROR = 'Не удалось загрузить аватар'
@@ -89,17 +88,22 @@ export async function uploadAvatarAction(formData: FormData): Promise<ActionResu
         return { ok: false, fieldErrors: { avatar: AVATAR_EMPTY_ERROR } }
     }
 
-    // Валидация до обращения к Storage: при ошибке запрос к хранилищу не отправляется.
+    // Валидация до записи в БД: при ошибке файл не сохраняется, прежний аватар остаётся.
     const validation = validateAvatarFile(file)
     if (!validation.ok) {
         return { ok: false, fieldErrors: { avatar: validation.message } }
     }
 
     try {
-        const publicUrl = await uploadUserAvatar(user.id, file, validation.mimeType)
+        const bytes = Buffer.from(await file.arrayBuffer())
+        // Аватар хранится в БД одной записью пользователя: замена не создаёт дубликатов.
         await prisma.user.update({
             where: { id: user.id },
-            data: { avatarUrl: publicUrl },
+            data: {
+                avatarData: bytes,
+                avatarMimeType: validation.mimeType,
+                avatarUpdatedAt: new Date(),
+            },
         })
 
         revalidateAvatarViews()
@@ -117,10 +121,9 @@ export async function deleteAvatarAction(): Promise<ActionResult> {
     }
 
     try {
-        await removeUserAvatar(user.id)
         await prisma.user.update({
             where: { id: user.id },
-            data: { avatarUrl: null },
+            data: { avatarData: null, avatarMimeType: null, avatarUpdatedAt: null },
         })
 
         revalidateAvatarViews()

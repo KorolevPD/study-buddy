@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { Role } from '@workspace/db'
 import { prisma } from '@/lib/prisma'
+import { avatarUrlFor } from '@/lib/file-urls'
 import {
     SESSION_COOKIE,
     SESSION_MAX_AGE_SECONDS,
@@ -33,7 +34,7 @@ const USER_SELECT = {
     email: true,
     name: true,
     role: true,
-    avatarUrl: true,
+    avatarUpdatedAt: true,
     groupId: true,
     programId: true,
     mustChangePassword: true,
@@ -55,10 +56,14 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     const session = await getSession()
     if (!session) return null
 
-    return prisma.user.findUnique({
+    const user = await prisma.user.findUnique({
         where: { id: session.userId },
         select: USER_SELECT,
     })
+    if (!user) return null
+
+    const { avatarUpdatedAt, ...rest } = user
+    return { ...rest, avatarUrl: avatarUrlFor(user.id, avatarUpdatedAt) }
 }
 
 /** Создаёт (перезаписывает) сессионную cookie для пользователя. */

@@ -76,7 +76,7 @@ services:
     volumes:
       - ./certs:/app/certs:ro
     # Прокидываем переменные из корневого .env в контейнер: ключи ИИ (AI_PROVIDER,
-    # GIGACHAT_*, ROUTERAI_*), лимиты AI_* и переменные Supabase.
+    # GIGACHAT_*, ROUTERAI_*) и лимиты AI_*.
     # Значения из блока environment ниже имеют приоритет над env_file.
     env_file:
       - .env

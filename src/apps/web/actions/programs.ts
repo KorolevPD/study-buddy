@@ -1,10 +1,9 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { type ActionResult } from '@workspace/lib'
+import { PROGRAM_DOCUMENT_MAX_SIZE_BYTES, type ActionResult } from '@workspace/lib'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUser } from '@/lib/auth'
-import { uploadProgramDocument } from '@/lib/supabase-storage'
 import { mapWithConcurrency } from '@/lib/programs/concurrency'
 import { CatalogParseError, parseProgramsCatalog } from '@/lib/programs/parse-catalog'
 import { parseProgramDocuments } from '@/lib/programs/parse-documents'
@@ -12,7 +11,6 @@ import {
     URFU_CATALOG_URL,
     URFU_CATALOG_YEAR,
     programDocumentsUrl,
-    programStorageFolder,
     resolveUrfuUrl,
 } from '@/lib/programs/urfu'
 
@@ -94,8 +92,8 @@ export async function importProgramsAction(): Promise<ActionResult> {
 }
 
 /**
- * Скачивает PDF одной программы со страницы документов УрФУ в Storage и сохраняет
- * список документов в БД. `.sig` пропускаются, повторные ссылки схлопываются,
+ * Скачивает PDF одной программы со страницы документов УрФУ в БД и сохраняет
+ * список документов. `.sig` пропускаются, повторные ссылки схлопываются,
  * повторный запуск перезаписывает файлы и записи без удвоения количества.
  */
 export async function downloadProgramDocumentsAction(programId: unknown): Promise<ActionResult> {
@@ -131,8 +129,6 @@ export async function downloadProgramDocumentsAction(programId: unknown): Promis
         return { ok: true, message: 'На странице программы не найдено документов' }
     }
 
-    const folder = programStorageFolder(program.urfuId, program.programName)
-
     try {
         await mapWithConcurrency(documents, DOWNLOAD_CONCURRENCY, async (document) => {
             const response = await fetch(resolveUrfuUrl(document.sourcePath), {
@@ -142,9 +138,19 @@ export async function downloadProgramDocumentsAction(programId: unknown): Promis
                 throw new Error(`HTTP ${response.status}`)
             }
 
-            const bytes = new Uint8Array(await response.arrayBuffer())
-            const storagePath = `${folder}/${document.fileId}.pdf`
-            const publicUrl = await uploadProgramDocument(storagePath, bytes)
+            // Проверяем заявленный размер до чтения тела, чтобы не держать большой файл в памяти.
+            const declaredLength = Number(response.headers.get('content-length'))
+            if (
+                Number.isFinite(declaredLength) &&
+                declaredLength > PROGRAM_DOCUMENT_MAX_SIZE_BYTES
+            ) {
+                throw new Error('PDF больше допустимого размера')
+            }
+
+            const bytes = Buffer.from(await response.arrayBuffer())
+            if (bytes.byteLength > PROGRAM_DOCUMENT_MAX_SIZE_BYTES) {
+                throw new Error('PDF больше допустимого размера')
+            }
 
             await prisma.programDocument.upsert({
                 where: {
@@ -157,13 +163,13 @@ export async function downloadProgramDocumentsAction(programId: unknown): Promis
                     programId: program.id,
                     title: document.title,
                     sourcePath: document.sourcePath,
-                    storagePath,
-                    publicUrl,
+                    sizeBytes: bytes.byteLength,
+                    data: bytes,
                 },
                 update: {
                     title: document.title,
-                    storagePath,
-                    publicUrl,
+                    sizeBytes: bytes.byteLength,
+                    data: bytes,
                 },
             })
         })

@@ -7,7 +7,7 @@ export interface AvatarFileLike {
 }
 
 export const AVATAR_TYPE_ERROR = 'Поддерживаются только изображения JPG, PNG или WebP'
-export const AVATAR_SIZE_ERROR = 'Размер файла не должен превышать 2 МБ'
+export const AVATAR_SIZE_ERROR = 'Размер файла не должен превышать 5 МБ'
 export const AVATAR_EMPTY_ERROR = 'Выберите файл изображения'
 
 export type AvatarFileValidation =
@@ -32,16 +32,4 @@ export function validateAvatarFile(file: AvatarFileLike): AvatarFileValidation {
     }
 
     return { ok: true, mimeType: file.type as AvatarMimeType }
-}
-
-/** Расширение файла для хранения в Storage, выводится из MIME-типа. */
-export function avatarExtensionForMime(mimeType: AvatarMimeType): string {
-    switch (mimeType) {
-        case 'image/png':
-            return 'png'
-        case 'image/webp':
-            return 'webp'
-        default:
-            return 'jpg'
-    }
 }

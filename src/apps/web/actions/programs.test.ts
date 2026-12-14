@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { prismaMock, authMock, storageMock, revalidatePathMock } = vi.hoisted(() => ({
+const { prismaMock, authMock, revalidatePathMock } = vi.hoisted(() => ({
     prismaMock: {
         $transaction: vi.fn(),
         studyProgram: { upsert: vi.fn(), findUnique: vi.fn() },
@@ -8,13 +8,11 @@ const { prismaMock, authMock, storageMock, revalidatePathMock } = vi.hoisted(() 
         user: { update: vi.fn() },
     },
     authMock: { getCurrentUser: vi.fn() },
-    storageMock: { uploadProgramDocument: vi.fn() },
     revalidatePathMock: vi.fn(),
 }))
 
 vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }))
 vi.mock('@/lib/auth', () => authMock)
-vi.mock('@/lib/supabase-storage', () => storageMock)
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }))
 
 import {
@@ -58,10 +56,11 @@ function htmlResponse(html: string): Response {
     return { ok: true, status: 200, text: async () => html } as unknown as Response
 }
 
-function binaryResponse(): Response {
+function binaryResponse(headers: Record<string, string> = {}): Response {
     return {
         ok: true,
         status: 200,
+        headers: new Headers(headers),
         arrayBuffer: async () => new ArrayBuffer(16),
     } as unknown as Response
 }
@@ -72,9 +71,6 @@ beforeEach(() => {
     prismaMock.$transaction.mockResolvedValue([])
     prismaMock.studyProgram.upsert.mockResolvedValue({})
     prismaMock.programDocument.upsert.mockResolvedValue({})
-    storageMock.uploadProgramDocument.mockImplementation(
-        async (path: string) => `https://cdn.test/${path}`
-    )
 })
 
 afterEach(() => {
@@ -203,28 +199,31 @@ describe('Скачивание документов программы', () => {
 
         // Тогда: доступ запрещён, документы не загружаются
         expect(result).toEqual({ ok: false, formError: 'Доступ запрещён' })
-        expect(storageMock.uploadProgramDocument).not.toHaveBeenCalled()
+        expect(prismaMock.programDocument.upsert).not.toHaveBeenCalled()
     })
 
-    it('должен скачивать только уникальные PDF без .sig в каталог программы', async () => {
+    it('должен сохранять только уникальные PDF без .sig в БД', async () => {
         // Дано: программа с документами (есть .sig и повтор ссылки)
         // Когда: админ скачивает документы
         const result = await downloadProgramDocumentsAction('p1')
 
-        // Тогда: загружены два уникальных PDF в каталог программы
+        // Тогда: сохранены два уникальных PDF с байтами и размером
         expect(result).toEqual({ ok: true, message: 'Скачано документов: 2' })
-        expect(storageMock.uploadProgramDocument).toHaveBeenCalledTimes(2)
-        expect(storageMock.uploadProgramDocument).toHaveBeenCalledWith(
-            '10591_algoritmy-iskusstvennogo-intellekta/00109910.pdf',
-            expect.any(Uint8Array)
-        )
-        expect(storageMock.uploadProgramDocument).toHaveBeenCalledWith(
-            '10591_algoritmy-iskusstvennogo-intellekta/00106803.pdf',
-            expect.any(Uint8Array)
-        )
         expect(prismaMock.programDocument.upsert).toHaveBeenCalledTimes(2)
+
+        const savedPaths = prismaMock.programDocument.upsert.mock.calls.map(
+            (call) => call[0].create.sourcePath
+        )
+        expect(new Set(savedPaths)).toEqual(
+            new Set(['/media/documents/00109910.pdf', '/media/rpm/00106803.pdf'])
+        )
+
         for (const call of prismaMock.programDocument.upsert.mock.calls) {
             expect(call[0]).toHaveProperty('where.programId_sourcePath')
+            expect(call[0].create.data).toBeInstanceOf(Buffer)
+            expect(call[0].create.sizeBytes).toBe(16)
+            expect(call[0].update).toMatchObject({ sizeBytes: 16 })
+            expect(call[0].update.data).toBeInstanceOf(Buffer)
         }
     })
 
@@ -235,11 +234,38 @@ describe('Скачивание документов программы', () => {
         // Когда: админ запускает скачивание повторно
         await downloadProgramDocumentsAction('p1')
 
-        // Тогда: те же пути загружены снова (upsert), новые записи не создаются
-        const paths = storageMock.uploadProgramDocument.mock.calls.map((call) => call[0])
-        expect(paths).toHaveLength(4)
-        expect(new Set(paths).size).toBe(2)
+        // Тогда: те же записи обновляются через upsert по уникальному ключу
         expect(prismaMock.programDocument.upsert).toHaveBeenCalledTimes(4)
+        for (const call of prismaMock.programDocument.upsert.mock.calls) {
+            expect(call[0]).toHaveProperty('where.programId_sourcePath')
+        }
+        const uniqueKeys = prismaMock.programDocument.upsert.mock.calls.map((call) =>
+            JSON.stringify(call[0].where.programId_sourcePath)
+        )
+        expect(new Set(uniqueKeys).size).toBe(2)
+    })
+
+    it('должен отклонять PDF больше 20 МБ и не сохранять его', async () => {
+        // Дано: сервер УрФУ заявляет размер файла больше лимита
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input: unknown) => {
+                const url = String(input)
+                if (url.endsWith('/documents/2026/')) return htmlResponse(DOCUMENTS_HTML)
+                return binaryResponse({ 'content-length': String(21 * 1024 * 1024) })
+            }) as unknown as typeof fetch
+        )
+
+        // Когда: админ запускает скачивание
+        const result = await downloadProgramDocumentsAction('p1')
+
+        // Тогда: понятная ошибка, файл в БД не записан
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toBe(
+            'Не удалось скачать документы программы. Попробуйте снова.'
+        )
+        expect(prismaMock.programDocument.upsert).not.toHaveBeenCalled()
     })
 
     it('должен сообщать, если программа не найдена', async () => {
@@ -249,9 +275,9 @@ describe('Скачивание документов программы', () => {
         // Когда: админ запускает скачивание
         const result = await downloadProgramDocumentsAction('missing')
 
-        // Тогда: понятная ошибка, Storage не затронут
+        // Тогда: понятная ошибка, БД не затронута
         expect(result).toEqual({ ok: false, formError: 'Программа не найдена' })
-        expect(storageMock.uploadProgramDocument).not.toHaveBeenCalled()
+        expect(prismaMock.programDocument.upsert).not.toHaveBeenCalled()
     })
 })
 

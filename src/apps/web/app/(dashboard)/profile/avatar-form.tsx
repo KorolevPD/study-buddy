@@ -41,7 +41,7 @@ export function AvatarForm({ name, avatarUrl }: AvatarFormProps) {
             return
         }
 
-        // Валидация на клиенте: при ошибке запрос в Storage не отправляется.
+        // Валидация на клиенте: при ошибке запрос на сервер не отправляется.
         const validation = validateAvatarFile(file)
         if (!validation.ok) {
             setError(validation.message)
@@ -88,7 +88,7 @@ export function AvatarForm({ name, avatarUrl }: AvatarFormProps) {
             <div className="flex flex-col gap-1">
                 <h2 className="text-lg font-semibold">Фото профиля</h2>
                 <p className="text-sm text-muted-foreground">
-                    JPG, PNG или WebP, размером не больше 2 МБ.
+                    JPG, PNG или WebP, размером не больше 5 МБ.
                 </p>
             </div>
 

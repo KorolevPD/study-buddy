@@ -18,7 +18,8 @@ import {
 export interface ProgramDocumentView {
     id: string
     title: string
-    publicUrl: string
+    /** Локальная ссылка на PDF или `null`, если файл ещё не сохранён в БД. */
+    url: string | null
 }
 
 export interface ProgramView {
@@ -151,13 +152,20 @@ export function ProgramsAdmin({ programs }: ProgramsAdminProps) {
                                             <ul className="flex list-disc flex-col gap-1 pl-5">
                                                 {program.documents.map((document) => (
                                                     <li key={document.id}>
-                                                        <a
-                                                            href={document.publicUrl}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                        >
-                                                            {document.title}
-                                                        </a>
+                                                        {document.url ? (
+                                                            <a
+                                                                href={document.url}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                            >
+                                                                {document.title}
+                                                            </a>
+                                                        ) : (
+                                                            <span className="text-muted-foreground">
+                                                                {document.title} — файл не
+                                                                сохранён, скачайте заново
+                                                            </span>
+                                                        )}
                                                     </li>
                                                 ))}
                                             </ul>

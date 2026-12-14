@@ -6,7 +6,7 @@
 
 - **Unit/Integration:** Vitest + React Testing Library.
 - **E2E (если успеем):** Playwright.
-- **Моки:** `vi.mock()` для внешних API (OpenAI, Supabase).
+- **Моки:** `vi.mock()` для внешних API (провайдеры ИИ, сайт УрФУ).
 
 ## Требования
 

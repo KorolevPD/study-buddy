@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { requireRole } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { buttonVariants } from '@workspace/ui/components/button'
+import { programDocumentUrl } from '@/lib/file-urls'
 import { ProgramsAdmin, type ProgramView } from './programs-admin'
 
 /**
@@ -16,7 +17,11 @@ export default async function AdminProgramsPage() {
     const programs = await prisma.studyProgram.findMany({
         orderBy: [{ directionCode: 'asc' }, { programName: 'asc' }],
         include: {
-            documents: { orderBy: { title: 'asc' } },
+            // Байты файлов не читаем: для списка достаточно метаданных.
+            documents: {
+                orderBy: { title: 'asc' },
+                select: { id: true, title: true, sizeBytes: true },
+            },
         },
     })
 
@@ -28,7 +33,8 @@ export default async function AdminProgramsPage() {
         documents: program.documents.map((document) => ({
             id: document.id,
             title: document.title,
-            publicUrl: document.publicUrl,
+            // Записи без файла (до Issue #56) не показываем как рабочие ссылки.
+            url: document.sizeBytes === null ? null : programDocumentUrl(document.id),
         })),
     }))
 
