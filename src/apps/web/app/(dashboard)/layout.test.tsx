@@ -1,16 +1,23 @@
 /* eslint-disable @next/next/no-img-element */
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
 
-const { requireUserMock } = vi.hoisted(() => ({ requireUserMock: vi.fn() }))
+const { requireUserMock, listChatTasksForUserMock, pathMock } = vi.hoisted(() => ({
+    requireUserMock: vi.fn(),
+    listChatTasksForUserMock: vi.fn(),
+    pathMock: { current: '/dashboard' },
+}))
 
 vi.mock('@/lib/auth', () => ({ requireUser: requireUserMock }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }))
+vi.mock('@/lib/ai/chat-service', () => ({ listChatTasksForUser: listChatTasksForUserMock }))
+vi.mock('next/navigation', () => ({
+    useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }),
+    usePathname: () => pathMock.current,
+}))
 vi.mock('@/actions/auth', () => ({ logoutAction: vi.fn() }))
 vi.mock('@/components/theme-toggle', () => ({
     ThemeToggle: () => <button type="button" aria-label="Тема оформления" />,
 }))
-vi.mock('@remixicon/react', () => ({ RiLogoutBoxRLine: () => <svg aria-hidden /> }))
 vi.mock('next/image', () => ({
     default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
 }))
@@ -27,184 +34,84 @@ const BASE_USER = {
     pointsBalance: 0,
 }
 
-describe('Хедер защищённых страниц', () => {
-    it('должен показывать плейсхолдер с буквой имени и без роли', async () => {
-        // Дано: пользователь без аватара
-        requireUserMock.mockResolvedValue(BASE_USER)
+async function renderLayout(children: React.ReactNode = <div>контент</div>) {
+    requireUserMock.mockResolvedValue(BASE_USER)
+    const ui = await DashboardLayout({ children })
+    return render(ui)
+}
 
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
-
-        // Тогда: в хедере есть имя и зелёный плейсхолдер, но нет текста роли
-        expect(screen.getByText('Анна')).toBeInTheDocument()
-        expect(screen.getByText('А')).toBeInTheDocument()
-        expect(screen.queryByText(/Студент/)).not.toBeInTheDocument()
+describe('Layout защищённых страниц', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        pathMock.current = '/dashboard'
+        listChatTasksForUserMock.mockResolvedValue([])
     })
 
-    it('должен показывать загруженный аватар рядом с именем', async () => {
-        // Дано: у пользователя есть аватар
-        requireUserMock.mockResolvedValue({
-            ...BASE_USER,
-            avatarUrl: '/api/avatars/u1?v=1',
-        })
-
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
-
-        // Тогда: в хедере отображается изображение аватара
-        expect(screen.getByAltText('Аватар Анна')).toHaveAttribute(
-            'src',
-            '/api/avatars/u1?v=1'
-        )
-    })
-
-    it('должен размещать переключатель темы в шапке', async () => {
+    it('должен показывать в шапке логотип-изображение вместо текстового названия', async () => {
         // Дано: авторизованный пользователь
-        requireUserMock.mockResolvedValue(BASE_USER)
-
         // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
+        await renderLayout()
 
-        // Тогда: переключатель темы доступен в шапке
-        expect(screen.getByRole('button', { name: 'Тема оформления' })).toBeInTheDocument()
-    })
-
-    it('должен оставлять в левой навигации только ссылку-логотип без текстовых пунктов', async () => {
-        // Дано: авторизованный пользователь на дашборде
-        requireUserMock.mockResolvedValue(BASE_USER)
-
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
-
-        // Тогда: слева только логотип, а текстовых «Календарь» и «Профиль» нет
+        // Тогда: слева логотип-картинка, а не текст «Study-Buddy»
+        const logo = screen.getByAltText('Study-Buddy')
+        expect(logo).toHaveAttribute('src', '/study-buddy-logo.jpg')
         expect(screen.getByRole('link', { name: 'Study-Buddy' })).toHaveAttribute(
             'href',
             '/dashboard'
         )
-        expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
-        expect(screen.queryByText('Календарь')).not.toBeInTheDocument()
-        expect(screen.queryByText('Профиль')).not.toBeInTheDocument()
     })
 
-    it('должен вести на страницу профиля при нажатии на аватар', async () => {
+    it('должен оставлять в шапке только профиль, переключатель темы и выход', async () => {
         // Дано: авторизованный пользователь
-        requireUserMock.mockResolvedValue(BASE_USER)
+        // Когда: рендерится layout
+        await renderLayout()
+        const header = screen.getByRole('banner')
 
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
-
-        // Тогда: аватар — отдельная ссылка на профиль с понятной подписью
-        const avatarLink = screen.getByRole('link', { name: 'Профиль: Анна' })
-        expect(avatarLink).toHaveAttribute('href', '/profile')
-    })
-
-    it('должен вести на страницу профиля при нажатии на имя пользователя', async () => {
-        // Дано: авторизованный пользователь
-        requireUserMock.mockResolvedValue(BASE_USER)
-
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
-
-        // Тогда: имя — отдельная ссылка на профиль
-        expect(screen.getByRole('link', { name: 'Анна' })).toHaveAttribute('href', '/profile')
-    })
-
-    it('должен показывать ховер/фокус-стили и позволять фокус на аватаре и имени', async () => {
-        // Дано: авторизованный пользователь
-        requireUserMock.mockResolvedValue(BASE_USER)
-
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
-
-        // Тогда: ссылки доступны с клавиатуры и визуально реагируют на наведение
-        const avatarLink = screen.getByRole('link', { name: 'Профиль: Анна' })
-        const nameLink = screen.getByRole('link', { name: 'Анна' })
-
-        avatarLink.focus()
-        expect(avatarLink).toHaveFocus()
-        nameLink.focus()
-        expect(nameLink).toHaveFocus()
-
-        expect(avatarLink.className).toMatch(/hover:opacity-80/)
-        expect(nameLink.className).toMatch(/hover:text-primary/)
-        expect(avatarLink.className).toMatch(/focus-visible:ring/)
-        expect(nameLink.className).toMatch(/focus-visible:ring/)
-    })
-
-    it('должен открывать календарь по кнопке-иконке в правой части шапки', async () => {
-        // Дано: авторизованный пользователь
-        requireUserMock.mockResolvedValue(BASE_USER)
-
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
-
-        // Тогда: иконка календаря ведёт на /calendar и имеет подпись для скринридера
-        expect(screen.getByRole('link', { name: 'Календарь' })).toHaveAttribute(
+        // Тогда: справа ровно три действия аккаунта
+        expect(within(header).getByRole('link', { name: 'Профиль: Анна' })).toHaveAttribute(
             'href',
-            '/calendar'
+            '/profile'
+        )
+        expect(
+            within(header).getByRole('button', { name: 'Тема оформления' })
+        ).toBeInTheDocument()
+        expect(within(header).getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
+
+        // Тогда: навигации по страницам в шапке нет
+        expect(within(header).queryByRole('link', { name: 'Календарь' })).not.toBeInTheDocument()
+        expect(within(header).getAllByRole('link')).toHaveLength(2)
+    })
+
+    it('должен передавать чаты пользователя в боковую панель', async () => {
+        // Дано: у пользователя есть задача с историей ИИ-диалога
+        listChatTasksForUserMock.mockResolvedValue([{ taskId: 't1', title: 'Математика' }])
+
+        // Когда: рендерится layout
+        await renderLayout()
+
+        // Тогда: чат появляется в списке и ведёт на страницу задачи
+        expect(screen.getByRole('link', { name: 'Математика' })).toHaveAttribute(
+            'href',
+            '/tasks/t1'
         )
     })
 
-    it('должен красить контур иконки календаря в лаймовый акцент, а заливку — в тон теме', async () => {
-        // Дано: авторизованный пользователь
-        requireUserMock.mockResolvedValue(BASE_USER)
+    it('должен не ломать страницу, если список чатов не удалось загрузить', async () => {
+        // Дано: чтение чатов падает
+        listChatTasksForUserMock.mockRejectedValue(new Error('db down'))
 
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
+        // Когда: рендерится layout
+        await renderLayout()
 
-        // Тогда: контур использует primary, заливка — семантический background,
-        // который автоматически меняется вместе с темой
-        const outline = screen.getByTestId('calendar-icon-outline')
-        expect(outline).toHaveClass('stroke-primary')
-        expect(outline).toHaveClass('fill-background')
-    })
-
-    it('должен скрывать имя пользователя на мобильных, оставляя иконки', async () => {
-        // Дано: авторизованный пользователь
-        requireUserMock.mockResolvedValue(BASE_USER)
-
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
-
-        // Тогда: имя скрыто до sm-брейкпоинта, календарь и аватар остаются
-        const nameLink = screen.getByRole('link', { name: 'Анна' })
-        expect(nameLink).toHaveClass('hidden')
-        expect(nameLink).toHaveClass('sm:inline')
-        expect(screen.getByRole('link', { name: 'Календарь' })).toBeInTheDocument()
-        expect(screen.getByRole('link', { name: 'Профиль: Анна' })).toBeInTheDocument()
-    })
-
-    it('должен сохранять кнопку выхода в шапке', async () => {
-        // Дано: авторизованный пользователь
-        requireUserMock.mockResolvedValue(BASE_USER)
-
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({ children: <div>контент</div> })
-        render(ui)
-
-        // Тогда: кнопка выхода осталась доступной и не изменила поведение
-        expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
+        // Тогда: страница отрисована, заголовок «Чаты» на месте, список пуст
+        expect(screen.getByRole('heading', { name: 'Чаты' })).toBeInTheDocument()
+        expect(screen.queryAllByRole('listitem')).toHaveLength(0)
     })
 
     it('должен разворачивать контент дашборда до 80% ширины, не растягивая шапку', async () => {
-        // Дано: авторизованный пользователь на дашборде, контент помечен `data-dashboard-wide`
-        requireUserMock.mockResolvedValue(BASE_USER)
-
-        // Когда: рендерится layout раздела (dashboard)
-        const ui = await DashboardLayout({
-            children: <div data-dashboard-wide>контент</div>,
-        })
-        render(ui)
+        // Дано: контент помечен `data-dashboard-wide`
+        // Когда: рендерится layout
+        await renderLayout(<div data-dashboard-wide>контент</div>)
 
         // Тогда: область контента снимает ограничение ширины и занимает 4/5 на десктопе
         const main = screen.getByRole('main')

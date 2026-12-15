@@ -7,6 +7,7 @@ const { prismaMock, rateLimitMock } = vi.hoisted(() => ({
         },
         aIChat: {
             findFirst: vi.fn(),
+            findMany: vi.fn(),
             create: vi.fn(),
         },
         aIMessage: {
@@ -34,6 +35,7 @@ import {
     generateAssistantReply,
     getChatHistory,
     getUtcDayRange,
+    listChatTasksForUser,
     prepareChat,
 } from './chat-service'
 
@@ -562,5 +564,54 @@ describe('общий чат без задачи', () => {
         expect(history).toEqual({ taskId: null, chatId: null, messages: [] })
         expect(prismaMock.aIChat.create).not.toHaveBeenCalled()
         expect(prismaMock.aIMessage.findMany).not.toHaveBeenCalled()
+    })
+})
+
+describe('listChatTasksForUser', () => {
+    it('должен возвращать только задачи с сообщениями пользователя', async () => {
+        // Дано: у пользователя есть чат задачи с USER-сообщением
+        prismaMock.aIChat.findMany.mockResolvedValue([
+            { taskId: 't1', task: { title: 'Математика' } },
+        ])
+
+        // Когда: запрашивается список чатов для панели
+        const chats = await listChatTasksForUser('u1')
+
+        // Тогда: фильтр исключает общий чат и задачи без сообщений пользователя
+        expect(prismaMock.aIChat.findMany).toHaveBeenCalledWith({
+            where: {
+                userId: 'u1',
+                taskId: { not: null },
+                messages: { some: { role: 'USER' } },
+            },
+            select: {
+                taskId: true,
+                task: { select: { title: true } },
+            },
+            orderBy: [{ task: { endDate: 'asc' } }, { createdAt: 'asc' }],
+        })
+        expect(chats).toEqual([{ taskId: 't1', title: 'Математика' }])
+    })
+
+    it('должен отбрасывать записи без привязанной задачи', async () => {
+        // Дано: запрос вернул строку без задачи (защита от гонок/неконсистентности)
+        prismaMock.aIChat.findMany.mockResolvedValue([
+            { taskId: null, task: null },
+            { taskId: 't2', task: { title: 'История' } },
+        ])
+
+        // Когда: строится список чатов
+        const chats = await listChatTasksForUser('u1')
+
+        // Тогда: в списке остаётся только корректная задача
+        expect(chats).toEqual([{ taskId: 't2', title: 'История' }])
+    })
+
+    it('должен возвращать пустой список, если чатов с сообщениями нет', async () => {
+        // Дано: у пользователя нет задач с историей ИИ
+        prismaMock.aIChat.findMany.mockResolvedValue([])
+
+        // Когда/Тогда: список чатов пуст
+        await expect(listChatTasksForUser('u1')).resolves.toEqual([])
     })
 })
