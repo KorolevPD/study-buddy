@@ -21,6 +21,8 @@ import { TaskInfo } from '@/components/tasks/task-info'
 interface TaskPageViewProps {
     task: CalendarTask
     todayIso: string
+    /** Показывать ли переключатель «Для всей группы» в форме. */
+    canCreateGroup?: boolean
 }
 
 /**
@@ -29,7 +31,11 @@ interface TaskPageViewProps {
  * Десктоп: информация о задаче слева (~1/4), чат справа (~3/4), чат открыт сразу.
  * Мобильный: чат на весь экран, информация о задаче — в отдельном диалоге по кнопке.
  */
-export function TaskPageView({ task: initialTask, todayIso }: TaskPageViewProps) {
+export function TaskPageView({
+    task: initialTask,
+    todayIso,
+    canCreateGroup = false,
+}: TaskPageViewProps) {
     const router = useRouter()
     const [task, setTask] = useState(initialTask)
     const [isEditing, setIsEditing] = useState(false)
@@ -83,6 +89,7 @@ export function TaskPageView({ task: initialTask, todayIso }: TaskPageViewProps)
                     taskId={task.id}
                     taskTitle={task.title}
                     description={task.description ?? null}
+                    attachments={task.attachments}
                     onClose={() => router.push('/calendar')}
                 />
             </div>
@@ -113,6 +120,7 @@ export function TaskPageView({ task: initialTask, todayIso }: TaskPageViewProps)
                     mode="edit"
                     task={task}
                     todayIso={todayIso}
+                    canCreateGroup={canCreateGroup}
                     onClose={() => setIsEditing(false)}
                     onSaved={(saved) => {
                         setTask(saved)

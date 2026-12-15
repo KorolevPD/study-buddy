@@ -49,7 +49,7 @@ describe('Страница задания: чтение по id с провер�
         const element = await TaskPage({ params: Promise.resolve({ id: TASK.id }) })
 
         // Тогда: задача запрошена с проверкой владельца, страница отрисована
-        expect(getTaskForUserMock).toHaveBeenCalledWith(USER.id, TASK.id)
+        expect(getTaskForUserMock).toHaveBeenCalledWith(USER, TASK.id)
         expect(element).toBeTruthy()
     })
 

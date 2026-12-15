@@ -25,6 +25,8 @@ interface DayDialogProps {
     tasks: readonly CalendarTask[]
     /** Сегодняшняя дата — для расчёта приоритета. */
     todayIso: string
+    /** Показывать ли переключатель «Для всей группы». */
+    canCreateGroup?: boolean
     onClose: () => void
     onSaved: (task: CalendarTask) => void
     /** Клик по задаче открывает единое модальное окно задачи. */
@@ -44,6 +46,7 @@ export function DayDialog({
     dateIso,
     tasks,
     todayIso,
+    canCreateGroup = false,
     onClose,
     onSaved,
     onTaskOpen,
@@ -148,6 +151,7 @@ export function DayDialog({
                             mode="create"
                             defaultDate={dateIso}
                             todayIso={todayIso}
+                            canCreateGroup={canCreateGroup}
                             onClose={() => setMode('list')}
                             onSaved={(task) => {
                                 onSaved(task)

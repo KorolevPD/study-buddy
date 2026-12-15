@@ -40,6 +40,7 @@ interface SidebarNavProps {
 const PRIMARY_LINKS = [
     { href: '/dashboard', label: 'Дашборд', icon: RiDashboardLine },
     { href: '/calendar', label: 'Календарь', icon: RiCalendarLine },
+    { href: '/store', label: 'Магазин', icon: RiStore2Line },
 ] as const
 
 const itemBase =
@@ -47,7 +48,6 @@ const itemBase =
 const itemInteractive =
     'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
 const itemActive = 'bg-sidebar-accent text-sidebar-accent-foreground'
-const itemDisabled = 'cursor-not-allowed text-sidebar-foreground/40'
 
 /** Открыт ли раздел: точное совпадение или вложенный маршрут. */
 function isActivePath(activePath: string, href: string): boolean {
@@ -112,22 +112,6 @@ export function SidebarNav({
                         </Link>
                     )
                 })}
-
-                {/*
-                 * Магазин — неактивная заглушка: страницы ещё нет, поэтому это
-                 * disabled-кнопка без перехода, с подсказкой о скором появлении.
-                 */}
-                <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    aria-label={collapsed ? 'Магазин' : undefined}
-                    title="Раздел «Магазин» скоро появится"
-                    className={cn(itemBase, itemDisabled, collapsed && 'justify-center px-0')}
-                >
-                    <RiStore2Line aria-hidden="true" className="size-5 shrink-0" />
-                    {!collapsed ? <span className="truncate">Магазин</span> : null}
-                </button>
             </nav>
 
             {collapsed ? (

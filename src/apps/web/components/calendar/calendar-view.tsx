@@ -47,6 +47,8 @@ interface CalendarViewProps {
     initialSelectedDate?: string
     initialTasks: CalendarTask[]
     initialError?: string
+    /** Роли TEACHER/HEADMAN/ADMIN могут создавать задания для всей группы. */
+    canCreateGroup?: boolean
 }
 
 /** Клиентская часть календаря: навигация по месяцам, задачи, окно дня. */
@@ -57,6 +59,7 @@ export function CalendarView({
     initialSelectedDate,
     initialTasks,
     initialError,
+    canCreateGroup = false,
 }: CalendarViewProps) {
     const isDesktop = useIsDesktop()
 
@@ -298,6 +301,11 @@ export function CalendarView({
                                             )}
                                         />
                                         <span className="truncate">{task.title}</span>
+                                        {task.groupId ? (
+                                            <span className="ms-auto shrink-0 text-xs text-muted-foreground">
+                                                Группа
+                                            </span>
+                                        ) : null}
                                     </button>
                                 </li>
                             )
@@ -312,6 +320,7 @@ export function CalendarView({
                     dateIso={dayDialog.date}
                     tasks={getTasksForDay(tasks, dayDialog.date, todayIso)}
                     todayIso={todayIso}
+                    canCreateGroup={canCreateGroup}
                     onClose={() => setDayDialog(null)}
                     onSaved={applyTask}
                     onTaskOpen={(task) => setTaskModal(task)}
@@ -322,6 +331,7 @@ export function CalendarView({
                 <TaskModal
                     task={taskModal}
                     todayIso={todayIso}
+                    canCreateGroup={canCreateGroup}
                     onClose={() => setTaskModal(null)}
                     onSaved={applyTask}
                     onDeleted={removeTask}
@@ -335,6 +345,7 @@ export function CalendarView({
                     task={formState.mode === 'edit' ? formState.task : undefined}
                     defaultDate={formState.mode === 'create' ? formState.date : undefined}
                     todayIso={todayIso}
+                    canCreateGroup={canCreateGroup}
                     onClose={() => setFormState(null)}
                     onSaved={applyTask}
                 />

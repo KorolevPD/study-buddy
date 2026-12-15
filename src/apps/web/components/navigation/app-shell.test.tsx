@@ -107,16 +107,13 @@ describe('Боковая панель: развёрнутое состояние
         expect(screen.queryAllByRole('listitem')).toHaveLength(0)
     })
 
-    it('должен показывать «Магазин» как неактивную заглушку без перехода', () => {
-        // Дано/Когда: панель развёрнута
+    it('должен вести на страницу магазина по пункту «Магазин»', () => {
+        // Дано/Когда: панель развёрнута, страница магазина уже существует (#64)
         renderShell()
 
-        // Тогда: пункт — disabled-кнопка с подсказкой, а не ссылка
-        const store = screen.getByRole('button', { name: 'Магазин' })
-        expect(store).toBeDisabled()
-        expect(store).toHaveAttribute('aria-disabled', 'true')
-        expect(store).toHaveAttribute('title', 'Раздел «Магазин» скоро появится')
-        expect(screen.queryByRole('link', { name: 'Магазин' })).not.toBeInTheDocument()
+        // Тогда: пункт — рабочая ссылка на /store, а не заглушка
+        expect(screen.getByRole('link', { name: 'Магазин' })).toHaveAttribute('href', '/store')
+        expect(screen.queryByRole('button', { name: 'Магазин' })).not.toBeInTheDocument()
     })
 })
 

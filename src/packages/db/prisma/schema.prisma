@@ -22,6 +22,14 @@ enum AIMessageRole {
   ASSISTANT
 }
 
+// Вид запроса, учитываемого в дневном лимите токенов (Issue #59).
+// CHAT — ответы чата (токены пишутся в AIMessage), RECOGNITION — распознавание
+// текста с изображения при создании/редактировании задания.
+enum AIUsageKind {
+  CHAT
+  RECOGNITION
+}
+
 model User {
   id            String   @id @default(cuid())
   email         String   @unique
@@ -42,6 +50,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   tasks               Task[]
   aiChats             AIChat[]
+  aiUsageLogs         AIUsageLog[]
   program             StudyProgram?        @relation(fields: [programId], references: [id], onDelete: SetNull)
 
   @@index([groupId])
@@ -89,6 +98,10 @@ model Task {
   id          String   @id @default(cuid())
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Групповое задание (Issue #59): null — личная задача, иначе id группы,
+  // которой задание видно целиком. Отдельной модели Group пока нет —
+  // groupId совпадает с User.groupId.
+  groupId     String?
   title       String
   description String?
   startDate   DateTime @db.Date
@@ -96,9 +109,45 @@ model Task {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  aiChats AIChat[]
+  aiChats     AIChat[]
+  attachments TaskAttachment[]
+  usageLogs   AIUsageLog[]
 
   @@index([userId, startDate, endDate])
+  @@index([groupId, startDate, endDate])
+}
+
+// Изображение, прикреплённое к заданию (Issue #59).
+// Байты хранятся в PostgreSQL (bytea, решение Issue #56); списки и календарь
+// выбирают только метаданные, без `data`.
+model TaskAttachment {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  data      Bytes
+  mimeType  String
+  sizeBytes Int
+  // Порядок прикрепления: порядок изображений = порядок распознанных текстов.
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([taskId])
+}
+
+// Учёт токенов, не привязанных к AIMessage (например, распознавание
+// изображений до сохранения задания). Дневной лимит = AIMessage + AIUsageLog.
+model AIUsageLog {
+  id         String      @id @default(cuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       AIUsageKind
+  taskId     String?
+  task       Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  tokensUsed Int         @default(0)
+  createdAt  DateTime    @default(now())
+
+  @@index([userId, createdAt])
+  @@index([taskId])
 }
 
 model PasswordResetToken {

@@ -97,6 +97,58 @@ describe('RouterAI-адаптер', () => {
         expect(result.usage.estimated).toBe(true)
     })
 
+    it('должен отправлять изображение как image_url с data-URL (vision, Issue #59)', async () => {
+        // Дано: RouterAI возвращает ответ на запрос с картинкой
+        const fetchMock = vi.fn().mockResolvedValueOnce(
+            jsonResponse({
+                choices: [{ message: { content: 'На фото условие задачи' } }],
+                usage: { prompt_tokens: 100, completion_tokens: 5, total_tokens: 105 },
+            })
+        )
+        const provider = createRouterAIProvider({
+            apiKey: 'router-key',
+            fetchImpl: fetchMock as unknown as typeof fetch,
+        })
+
+        // Когда: отправляем текст и изображение
+        const result = await provider.chat({
+            messages: [
+                {
+                    role: 'user',
+                    content: [
+                        { type: 'text', text: 'Что на фото?' },
+                        {
+                            type: 'image',
+                            mimeType: 'image/png',
+                            dataBase64: 'AQID',
+                        },
+                    ],
+                },
+            ],
+        })
+
+        // Тогда: изображение уходит в OpenAI-совместимом формате
+        expect(provider.supportsVision).toBe(true)
+        expect(JSON.parse(bodyOf(fetchMock.mock.calls[0]))).toMatchObject({
+            messages: [
+                {
+                    role: 'user',
+                    content: [
+                        { type: 'text', text: 'Что на фото?' },
+                        {
+                            type: 'image_url',
+                            image_url: { url: 'data:image/png;base64,AQID' },
+                        },
+                    ],
+                },
+            ],
+        })
+        expect(result).toMatchObject({
+            text: 'На фото условие задачи',
+            tokensUsed: 105,
+        })
+    })
+
     it('должен отклонять отсутствие API-ключа и некорректный base URL', () => {
         // Дано: нет ключа или битый base URL
         // Когда: создаём адаптер
