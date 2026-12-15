@@ -12,6 +12,7 @@ vi.mock('@remixicon/react', () => ({
     RiAlertLine: () => <svg aria-hidden />,
     RiArrowDownLine: () => <svg aria-hidden />,
     RiCloseLine: () => <svg aria-hidden />,
+    RiImageAddLine: () => <svg aria-hidden />,
     RiSendPlane2Line: () => <svg aria-hidden />,
     RiSparkling2Line: () => <svg aria-hidden />,
 }))
@@ -162,6 +163,51 @@ describe('Панель «Помощь ИИ»', () => {
             ([, init]) => (init as RequestInit | undefined)?.method === 'POST'
         )
         expect(postCalls).toHaveLength(0)
+    })
+
+    it('должен отправлять сообщение только с изображением задания (Issue #59)', async () => {
+        // Дано: у задачи сохранено изображение, описание пустое
+        const frames = [
+            'event: meta\ndata: {"chatId":"c1","taskId":"t1","userMessageId":"u-server","dailyTokenLimit":100000,"dailyTokensUsed":0,"limitResetAt":"2026-12-06T00:00:00.000Z"}\n\n',
+            'event: done\ndata: {"chatId":"c1","assistantMessageId":"a-server","tokensUsed":5,"dailyTokensUsed":5,"dailyTokenLimit":100000}\n\n',
+        ].join('')
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(jsonResponse({ taskId: TASK_ID, chatId: null, messages: [] }))
+            .mockResolvedValueOnce(sseResponse(frames))
+        vi.stubGlobal('fetch', fetchMock)
+
+        render(
+            <AIChatPanel
+                taskId={TASK_ID}
+                taskTitle="Контрольная работа"
+                description={null}
+                attachments={[
+                    { id: 'a1', mimeType: 'image/png', sizeBytes: 10, position: 0 },
+                ]}
+                onClose={vi.fn()}
+            />
+        )
+        await screen.findByText('Пока нет сообщений')
+
+        // Когда: пользователь выбирает изображение и отправляет без текста
+        fireEvent.click(screen.getByRole('button', { name: 'Прикрепить изображение 1' }))
+        const sendButton = screen.getByRole('button', { name: 'Отправить сообщение' })
+        expect(sendButton).toBeEnabled()
+        fireEvent.click(sendButton)
+
+        // Тогда: сообщение с attachmentIds уходит на сервер и отображается в чате
+        await screen.findByText('Изображение задания')
+        const [, init] = fetchMock.mock.calls[1] as [string, RequestInit]
+        expect(JSON.parse(String(init.body))).toEqual({
+            taskId: TASK_ID,
+            message: '',
+            attachmentIds: ['a1'],
+        })
+        expect(screen.getByRole('button', { name: 'Прикрепить изображение 1' })).toHaveAttribute(
+            'aria-pressed',
+            'false'
+        )
     })
 
     it('должен показывать ошибку API и не оставлять пустой ответ ассистента', async () => {

@@ -115,13 +115,15 @@ export function useAIChat(options: UseAIChatOptions) {
     }, [scope, taskId])
 
     const sendMessage = useCallback(
-        async (rawText: string) => {
+        async (rawText: string, attachmentIds: readonly string[] = []) => {
             const text = rawText.trim()
-            if (text.length === 0 || isStreaming) return
+            const hasAttachments = attachmentIds.length > 0
+            if ((text.length === 0 && !hasAttachments) || isStreaming) return
 
-            // Без описания провайдер не вызывается: показываем фиксированный ответ.
-            // Общий чат не привязан к задаче, поэтому проверка к нему не применяется.
-            if (scope === 'task' && isDescriptionEmpty(description)) {
+            // Без описания и без изображения провайдер не вызывается:
+            // показываем фиксированный ответ. Общий чат не привязан к задаче,
+            // поэтому проверка к нему не применяется (Issue #60).
+            if (scope === 'task' && isDescriptionEmpty(description) && !hasAttachments) {
                 const assistantId = nextLocalId('assistant')
                 setMessages((current) => [
                     ...current,
@@ -138,9 +140,10 @@ export function useAIChat(options: UseAIChatOptions) {
 
             const userId = nextLocalId('user')
             const assistantId = nextLocalId('assistant')
+            const displayText = text || 'Изображение задания'
             setMessages((current) => [
                 ...current,
-                { id: userId, role: 'user', content: text },
+                { id: userId, role: 'user', content: displayText },
                 { id: assistantId, role: 'assistant', content: '', pending: true },
             ])
             setError(null)
@@ -170,6 +173,7 @@ export function useAIChat(options: UseAIChatOptions) {
                                   taskId,
                                   ...(chatId ? { chatId } : {}),
                                   message: text,
+                                  ...(hasAttachments ? { attachmentIds } : {}),
                               }
                     ),
                     signal: controller.signal,

@@ -22,6 +22,8 @@ interface TaskFormDialogProps {
     defaultDate?: string
     /** Сегодняшняя дата — резервное значение для пустой формы. */
     todayIso: string
+    /** Показывать ли переключатель «Для всей группы». */
+    canCreateGroup?: boolean
     onClose: () => void
     onSaved: (task: CalendarTask) => void
 }
@@ -32,6 +34,7 @@ export function TaskFormDialog({
     task,
     defaultDate,
     todayIso,
+    canCreateGroup = false,
     onClose,
     onSaved,
 }: TaskFormDialogProps) {
@@ -57,6 +60,7 @@ export function TaskFormDialog({
                     task={task}
                     defaultDate={defaultDate}
                     todayIso={todayIso}
+                    canCreateGroup={canCreateGroup}
                     onClose={onClose}
                     onSaved={onSaved}
                 />

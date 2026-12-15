@@ -9,6 +9,9 @@ const { authMock, prismaMock, rateLimitMock, providerMock } = vi.hoisted(() => (
         task: {
             findFirst: vi.fn(),
         },
+        taskAttachment: {
+            findMany: vi.fn(),
+        },
         aIChat: {
             findFirst: vi.fn(),
             create: vi.fn(),
@@ -16,6 +19,9 @@ const { authMock, prismaMock, rateLimitMock, providerMock } = vi.hoisted(() => (
         aIMessage: {
             findMany: vi.fn(),
             create: vi.fn(),
+            aggregate: vi.fn(),
+        },
+        aIUsageLog: {
             aggregate: vi.fn(),
         },
     },
@@ -62,7 +68,12 @@ function createProvider(text = 'Ответ ассистента. '.repeat(10)) {
         tokensUsed: 7,
     })
     return {
-        provider: { name: 'gigachat', model: 'GigaChat', chat } as unknown as AIProvider & {
+        provider: {
+            name: 'gigachat',
+            model: 'GigaChat',
+            supportsVision: true,
+            chat,
+        } as unknown as AIProvider & {
             chat: ReturnType<typeof vi.fn>
         },
         chat,
@@ -97,7 +108,9 @@ beforeEach(() => {
     prismaMock.task.findFirst.mockResolvedValue(TASK)
     prismaMock.aIChat.findFirst.mockResolvedValue(CHAT)
     prismaMock.aIMessage.aggregate.mockResolvedValue({ _sum: { tokensUsed: 0 } })
+    prismaMock.aIUsageLog.aggregate.mockResolvedValue({ _sum: { tokensUsed: 0 } })
     prismaMock.aIMessage.findMany.mockResolvedValue([])
+    prismaMock.taskAttachment.findMany.mockResolvedValue([])
     prismaMock.aIMessage.create.mockImplementation(
         async (args: { data: { role: string } }) => ({
             id: args.data.role === 'USER' ? 'm-user' : 'm-assistant',
@@ -228,6 +241,84 @@ describe('POST /api/ai/chat: валидация и лимиты', () => {
         } finally {
             vi.useRealTimers()
         }
+    })
+})
+
+describe('POST /api/ai/chat: изображения (Issue #59)', () => {
+    const IMAGE_BODY = { taskId: 't1', message: '', attachmentIds: ['a1'] }
+
+    it('должен отклонять изображение у провайдера без vision', async () => {
+        // Дано: выбран GigaChat
+        providerMock.getAIProvider.mockReturnValue({
+            ...provider,
+            supportsVision: false,
+        })
+
+        // Когда: клиент прикладывает сохранённое изображение
+        const response = await POST(postRequest(IMAGE_BODY))
+
+        // Тогда: 400 с понятным кодом, задача и провайдер не вызываются
+        expect(response.status).toBe(400)
+        expect(await response.json()).toMatchObject({
+            error: { code: 'vision_unsupported' },
+        })
+        expect(prismaMock.task.findFirst).not.toHaveBeenCalled()
+        expect(provider.chat).not.toHaveBeenCalled()
+    })
+
+    it('должен отвечать 400, если вложение не принадлежит задаче', async () => {
+        // Дано: в БД нет такого вложения у задачи
+        prismaMock.taskAttachment.findMany.mockResolvedValue([])
+
+        // Когда: клиент подставляет чужой attachmentId
+        const response = await POST(postRequest(IMAGE_BODY))
+
+        // Тогда: 400 attachment_not_found, сообщение не сохраняется
+        expect(response.status).toBe(400)
+        expect(await response.json()).toMatchObject({
+            error: { code: 'attachment_not_found' },
+        })
+        expect(prismaMock.aIMessage.create).not.toHaveBeenCalled()
+    })
+
+    it('должен отправлять сохранённое изображение провайдеру и разрешать сообщение без текста', async () => {
+        // Дано: у задачи есть сохранённое изображение
+        prismaMock.taskAttachment.findMany.mockResolvedValue([
+            {
+                id: 'a1',
+                mimeType: 'image/png',
+                data: new Uint8Array([1, 2, 3]),
+                position: 0,
+            },
+        ])
+
+        // Когда: пользователь отправляет сообщение только с изображением
+        const response = await POST(postRequest(IMAGE_BODY))
+
+        // Тогда: стрим стартует, провайдер получает vision-сообщение
+        expect(response.status).toBe(200)
+        const request = provider.chat.mock.calls[0]?.[0] as {
+            messages: Array<{ role: string; content: unknown }>
+        }
+        expect(request.messages.at(-1)).toEqual({
+            role: 'user',
+            content: [
+                {
+                    type: 'image',
+                    mimeType: 'image/png',
+                    dataBase64: 'AQID',
+                },
+            ],
+        })
+        expect(prismaMock.aIMessage.create).toHaveBeenNthCalledWith(
+            1,
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    role: 'USER',
+                    content: 'Изображение задания',
+                }),
+            })
+        )
     })
 })
 

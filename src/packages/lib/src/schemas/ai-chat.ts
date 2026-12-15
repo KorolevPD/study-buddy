@@ -6,6 +6,9 @@ export const AI_CHAT_MESSAGE_MAX_LENGTH = 4000
 /** Максимальная длина идентификатора задачи или чата. */
 export const AI_CHAT_ID_MAX_LENGTH = 64
 
+/** Максимум изображений задания, которые можно приложить к одному сообщению. */
+export const AI_CHAT_ATTACHMENT_MAX_COUNT = 5
+
 /**
  * Режим чата: `task` — диалог по конкретной задаче, `general` — общий
  * учебный чат на дашборде без привязки к задаче.
@@ -25,14 +28,25 @@ const chatIdSchema = z
     .min(1, 'Некорректный идентификатор')
     .max(AI_CHAT_ID_MAX_LENGTH, 'Некорректный идентификатор')
 
+// Сообщение может быть пустым, если к нему приложено изображение (Issue #59).
 const messageSchema = z
     .string({ message: 'Введите сообщение' })
     .trim()
-    .min(1, 'Сообщение не может быть пустым')
     .max(
         AI_CHAT_MESSAGE_MAX_LENGTH,
         `Сообщение не может быть длиннее ${AI_CHAT_MESSAGE_MAX_LENGTH} символов`
     )
+    .optional()
+    .default('')
+
+const attachmentIdsSchema = z
+    .array(chatIdSchema)
+    .max(
+        AI_CHAT_ATTACHMENT_MAX_COUNT,
+        `К сообщению можно приложить не больше ${AI_CHAT_ATTACHMENT_MAX_COUNT} изображений`
+    )
+    .optional()
+    .default([])
 
 /**
  * Проверяет соответствие выбранного режима и `taskId`:
@@ -60,15 +74,49 @@ function checkScope(
     }
 }
 
-/** Тело запроса `POST /api/ai/chat`: режим, задача (для `task`), чат и текст. */
+/**
+ * Тело запроса `POST /api/ai/chat`: режим, задача (для `task`), чат, текст
+ * сообщения и идентификаторы уже сохранённых вложений задания.
+ *
+ * Сообщение может быть пустым, если к нему приложено хотя бы одно изображение
+ * (Issue #59). Байты изображений в JSON не передаются — сервер читает их из БД.
+ */
 export const aiChatRequestSchema = z
     .object({
         scope: scopeSchema,
         taskId: chatIdSchema.optional(),
         chatId: chatIdSchema.optional(),
         message: messageSchema,
+        attachmentIds: attachmentIdsSchema,
     })
-    .superRefine(checkScope)
+    .superRefine((value, ctx) => {
+        checkScope(value, ctx)
+
+        if (value.message.length === 0 && value.attachmentIds.length === 0) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['message'],
+                message: 'Введите сообщение или приложите изображение',
+            })
+        }
+
+        if (new Set(value.attachmentIds).size !== value.attachmentIds.length) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['attachmentIds'],
+                message: 'Некорректный список вложений',
+            })
+        }
+
+        // Изображения доступны только в чате по задаче (Issue #59, #60).
+        if (value.scope === 'general' && value.attachmentIds.length > 0) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['attachmentIds'],
+                message: 'Изображения доступны только в чате по задаче',
+            })
+        }
+    })
 
 /** Параметры `GET /api/ai/chat`: история по задаче или общий чат. */
 export const aiChatHistoryQuerySchema = z
@@ -79,5 +127,10 @@ export const aiChatHistoryQuerySchema = z
     })
     .superRefine(checkScope)
 
-export type AIChatRequestInput = z.infer<typeof aiChatRequestSchema>
+/**
+ * Входной тип запроса: `scope`, `message` и `attachmentIds` необязательны,
+ * потому что Zod подставляет значения по умолчанию. Так старые вызовы без
+ * режима и вложений остаются совместимыми (Issue #59, #60).
+ */
+export type AIChatRequestInput = z.input<typeof aiChatRequestSchema>
 export type AIChatHistoryQuery = z.infer<typeof aiChatHistoryQuerySchema>

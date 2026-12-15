@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { toLocalIsoDate } from '@workspace/lib'
+import { canCreateGroupTask, toLocalIsoDate } from '@workspace/lib'
 import { requireUser } from '@/lib/auth'
 import { getTaskForUser } from '@/lib/task-queries'
 import { TaskPageView } from '@/components/tasks/task-page-view'
@@ -18,12 +18,18 @@ export default async function TaskPage({ params }: TaskPageProps) {
     const { id } = await params
     const user = await requireUser(`/tasks/${id}`)
 
-    const task = await getTaskForUser(user.id, id)
+    const task = await getTaskForUser(user, id)
     if (!task) {
         notFound()
     }
 
     const todayIso = toLocalIsoDate(new Date())
 
-    return <TaskPageView task={task} todayIso={todayIso} />
+    return (
+        <TaskPageView
+            task={task}
+            todayIso={todayIso}
+            canCreateGroup={canCreateGroupTask(user.role)}
+        />
+    )
 }

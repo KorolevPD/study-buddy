@@ -20,6 +20,7 @@ vi.mock('@remixicon/react', () => ({
     RiDeleteBin6Line: () => <svg aria-hidden />,
     RiEditLine: () => <svg aria-hidden />,
     RiExternalLinkLine: () => <svg aria-hidden />,
+    RiImageAddLine: () => <svg aria-hidden />,
     RiInformationLine: () => <svg aria-hidden />,
     RiSendPlane2Line: () => <svg aria-hidden />,
     RiSparkling2Line: () => <svg aria-hidden />,
@@ -155,6 +156,34 @@ describe('Полноценная страница задания', () => {
         expect(
             screen.queryByRole('button', { name: 'Закрыть окно задачи' })
         ).not.toBeInTheDocument()
+    })
+
+    it('должен скрывать «Редактировать» и «Удалить» у чужого группового задания', async () => {
+        // Дано: студент открыл групповое задание преподавателя (canEdit = false)
+        render(
+            <TaskPageView
+                task={{
+                    ...TASK,
+                    groupId: 'g1',
+                    canEdit: false,
+                    attachments: [
+                        { id: 'a1', mimeType: 'image/png', sizeBytes: 10, position: 0 },
+                    ],
+                }}
+                todayIso="2026-12-05"
+            />
+        )
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: кнопок изменения нет, а группа и вложение видны
+        expect(
+            screen.queryByRole('button', { name: 'Редактировать' })
+        ).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument()
+        expect(screen.getAllByText('Для всей группы').length).toBeGreaterThan(0)
+        expect(
+            screen.getByRole('link', { name: 'Открыть изображение 1' })
+        ).toBeInTheDocument()
     })
 
     it('должен сохранять кнопку закрытия панели ИИ на странице задания', async () => {

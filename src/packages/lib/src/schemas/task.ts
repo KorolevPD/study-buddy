@@ -3,7 +3,19 @@ import { isValidIsoDate } from '../utils/date'
 
 export const TASK_TITLE_MIN_LENGTH = 3
 export const TASK_TITLE_MAX_LENGTH = 120
-export const TASK_DESCRIPTION_MAX_LENGTH = 2000
+/**
+ * Максимальная длина описания задачи. Увеличена до 5000 (Issue #59), чтобы
+ * распознанный с изображения текст помещался в валидацию.
+ */
+export const TASK_DESCRIPTION_MAX_LENGTH = 5000
+
+/** Метаданные вложения задания: байты по спискам и календарю не передаются. */
+export interface TaskAttachmentMeta {
+    id: string
+    mimeType: string
+    sizeBytes: number
+    position: number
+}
 
 /** Задача в том виде, в котором она передаётся из Server Actions в UI. */
 export interface CalendarTask {
@@ -14,6 +26,18 @@ export interface CalendarTask {
     startDate: string
     /** Календарная дата окончания, `YYYY-MM-DD`. */
     endDate: string
+    /**
+     * `null` — личная задача; иначе групповое задание (Issue #59).
+     * Необязательное поле сохраняет совместимость со старыми фикстурами.
+     */
+    groupId?: string | null
+    /**
+     * Может ли текущий пользователь редактировать и удалять задачу.
+     * `undefined` трактуется как «можно» для обратной совместимости.
+     */
+    canEdit?: boolean
+    /** Метаданные изображений без байтов: превью грузятся отдельным маршрутом. */
+    attachments?: TaskAttachmentMeta[]
 }
 
 export type TaskFieldErrors = Record<string, string>
@@ -54,6 +78,8 @@ export const taskFieldsSchema = z.object({
         .default(''),
     startDate: isoDateSchema,
     endDate: isoDateSchema,
+    /** Переключатель «Для всей группы»: доступен только TEACHER/HEADMAN/ADMIN. */
+    groupForAll: z.boolean().optional().default(false),
 })
 
 const periodRefinement = {
@@ -85,6 +111,12 @@ export const deleteTaskSchema = z.object({
     id: z.string({ message: 'Не указана задача' }).min(1, 'Не указана задача'),
 })
 
+/** Удаление одного вложения в форме редактирования задания. */
+export const deleteTaskAttachmentSchema = z.object({
+    taskId: z.string({ message: 'Не указана задача' }).min(1, 'Не указана задача'),
+    attachmentId: z.string({ message: 'Не указано вложение' }).min(1, 'Не указано вложение'),
+})
+
 export const taskRangeSchema = z
     .object({
         startDate: isoDateSchema,
@@ -97,4 +129,5 @@ export type CreateTaskInput = z.infer<typeof createTaskSchema>
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>
 export type UpdateTaskPeriodInput = z.infer<typeof updateTaskPeriodSchema>
 export type DeleteTaskInput = z.infer<typeof deleteTaskSchema>
+export type DeleteTaskAttachmentInput = z.infer<typeof deleteTaskAttachmentSchema>
 export type TaskRangeInput = z.infer<typeof taskRangeSchema>

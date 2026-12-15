@@ -1,4 +1,5 @@
 import {
+    canCreateGroupTask,
     getMonthGrid,
     getMonthOfIsoDate,
     isValidIsoDate,
@@ -36,7 +37,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps =
     let initialError: string | undefined
 
     try {
-        tasks = await listTasksForUser(user.id, startIso, endIso)
+        tasks = await listTasksForUser(user, startIso, endIso)
     } catch {
         initialError = 'Не удалось загрузить задачи'
     }
@@ -57,6 +58,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps =
                 initialSelectedDate={focusIso}
                 initialTasks={tasks}
                 initialError={initialError}
+                canCreateGroup={canCreateGroupTask(user.role)}
             />
         </div>
     )

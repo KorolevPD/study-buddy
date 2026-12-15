@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
     TOKEN_FALLBACK_CHARS_PER_TOKEN,
+    VISION_IMAGE_FALLBACK_TOKENS,
     estimateTokens,
     estimateTokensForTexts,
     resolveTokenUsage,
@@ -107,6 +108,21 @@ describe('resolveTokenUsage', () => {
         // Тогда: totalTokens = 0
         const usage = resolveTokenUsage({ promptTexts: [], completionText: '' })
         expect(usage.totalTokens).toBe(0)
+        expect(usage.estimated).toBe(true)
+    })
+
+    it('должен учитывать изображения в fallback-оценке vision-запроса', () => {
+        // Дано: тексты 4+3 символа и два изображения без provider usage
+        // Когда: считаем токены
+        // Тогда: к текстовым токенам добавляется резерв на изображения
+        const usage = resolveTokenUsage({
+            promptTexts: ['abcd'],
+            completionText: 'efg',
+            imageCount: 2,
+        })
+
+        expect(usage.promptTokens).toBe(2 + 2 * VISION_IMAGE_FALLBACK_TOKENS)
+        expect(usage.totalTokens).toBe(2 + 2 * VISION_IMAGE_FALLBACK_TOKENS)
         expect(usage.estimated).toBe(true)
     })
 })
