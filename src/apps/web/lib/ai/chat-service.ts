@@ -701,3 +701,40 @@ export async function getChatHistory(params: {
         })),
     }
 }
+
+/** Краткое описание «чата» пользователя для навигации: задача с историей. */
+export interface ChatTaskSummary {
+    /** Идентификатор задачи: чат открывается на `/tasks/[id]`. */
+    taskId: string
+    /** Название задачи — подпись пункта в списке чатов. */
+    title: string
+}
+
+/**
+ * Список «чатов» пользователя для боковой панели.
+ *
+ * Отдельной сущности «Чат» нет: чат — это задача, в которой есть хотя бы одно
+ * сообщение пользователя (`AIMessage.role = USER`). Задачи без сообщений и общий
+ * чат (`taskId = null`, без задачи) в список не попадают. Схема БД не меняется —
+ * это read-only запрос по существующим таблицам `AIChat`/`AIMessage`.
+ */
+export async function listChatTasksForUser(userId: string): Promise<ChatTaskSummary[]> {
+    const chats = await prisma.aIChat.findMany({
+        where: {
+            userId,
+            taskId: { not: null },
+            messages: { some: { role: 'USER' } },
+        },
+        select: {
+            taskId: true,
+            task: { select: { title: true } },
+        },
+        orderBy: [{ task: { endDate: 'asc' } }, { createdAt: 'asc' }],
+    })
+
+    return chats.flatMap((chat) =>
+        chat.taskId && chat.task
+            ? [{ taskId: chat.taskId, title: chat.task.title }]
+            : []
+    )
+}
