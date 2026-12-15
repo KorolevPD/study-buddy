@@ -168,6 +168,35 @@ describe('Хедер защищённых страниц', () => {
         expect(outline).toHaveClass('fill-background')
     })
 
+    it('должен открывать магазин по кнопке-иконке рядом с календарём', async () => {
+        // Дано: авторизованный пользователь
+        requireUserMock.mockResolvedValue(BASE_USER)
+
+        // Когда: рендерится layout раздела (dashboard)
+        const ui = await DashboardLayout({ children: <div>контент</div> })
+        render(ui)
+
+        // Тогда: иконка магазина ведёт на /store и имеет подпись для скринридера
+        expect(screen.getByRole('link', { name: 'Магазин' })).toHaveAttribute(
+            'href',
+            '/store'
+        )
+    })
+
+    it('должен красить контур иконки магазина в лаймовый акцент, как у календаря', async () => {
+        // Дано: авторизованный пользователь
+        requireUserMock.mockResolvedValue(BASE_USER)
+
+        // Когда: рендерится layout раздела (dashboard)
+        const ui = await DashboardLayout({ children: <div>контент</div> })
+        render(ui)
+
+        // Тогда: навес иконки использует primary в контуре и семантический background в заливке
+        const outline = screen.getByTestId('store-icon-outline')
+        expect(outline).toHaveClass('stroke-primary')
+        expect(outline).toHaveClass('fill-background')
+    })
+
     it('должен скрывать имя пользователя на мобильных, оставляя иконки', async () => {
         // Дано: авторизованный пользователь
         requireUserMock.mockResolvedValue(BASE_USER)

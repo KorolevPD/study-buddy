@@ -43,6 +43,48 @@ function CalendarIcon({ className }: { className?: string }) {
     )
 }
 
+/**
+ * Двухцветная иконка магазина для шапки: минималистичный контур витрины.
+ *
+ * Оформлена в том же стиле, что и иконка календаря: навес залит семантическим
+ * токеном `background` (меняется вместе с темой), а контур витрины — основным
+ * акцентом сайта (`primary` — лаймовый).
+ */
+function StoreIcon({ className }: { className?: string }) {
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+            data-testid="store-icon"
+            className={cn('size-5', className)}
+        >
+            <rect
+                data-testid="store-icon-outline"
+                x="3"
+                y="4"
+                width="18"
+                height="4"
+                rx="1"
+                strokeWidth={1.75}
+                className="fill-background stroke-primary"
+            />
+            <path
+                d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"
+                strokeWidth={1.75}
+                strokeLinejoin="round"
+                className="stroke-primary"
+            />
+            <path
+                d="M10 20v-5h4v5"
+                strokeWidth={1.75}
+                strokeLinejoin="round"
+                className="stroke-primary"
+            />
+        </svg>
+    )
+}
+
 const linkFocusStyles =
     'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
@@ -66,6 +108,14 @@ export default async function DashboardLayout({
                             className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
                         >
                             <CalendarIcon />
+                        </Link>
+                        <Link
+                            href="/store"
+                            aria-label="Магазин"
+                            title="Магазин"
+                            className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+                        >
+                            <StoreIcon />
                         </Link>
                         <Link
                             href="/profile"
