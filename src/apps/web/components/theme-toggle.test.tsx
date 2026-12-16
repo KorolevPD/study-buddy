@@ -127,4 +127,32 @@ describe('Переключатель темы', () => {
         // Тогда: сервер отдаёт нейтральный (системный) вариант
         expect(html).toContain('Тема оформления: Системная')
     })
+
+    it('должен в виде строки показывать полноширинную кнопку с подписью «Тема»', () => {
+        // Дано: переключатель в развёрнутом сайдбаре
+        mockTheme('light')
+
+        // Когда: он отрисован в варианте строки
+        render(<ThemeToggle variant="row" />)
+
+        // Тогда: видна кнопка с подписью «Тема», занимающая всю ширину
+        const trigger = screen.getByRole('button', { name: 'Тема' })
+        expect(trigger).toHaveClass('w-full')
+        expect(trigger).toHaveTextContent('Тема')
+    })
+
+    it('должен из строки «Тема» открывать выбор из трёх вариантов и сохранять его', async () => {
+        // Дано: переключатель в виде строки, активна светлая тема
+        const { setTheme } = mockTheme('light')
+        render(<ThemeToggle variant="row" />)
+
+        // Когда: пользователь открывает строку «Тема» и выбирает «Тёмная»
+        fireEvent.click(screen.getByRole('button', { name: 'Тема' }))
+        expect(await screen.findByRole('menuitemradio', { name: 'Светлая' })).toBeInTheDocument()
+        expect(screen.getByRole('menuitemradio', { name: 'Системная' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('menuitemradio', { name: 'Тёмная' }))
+
+        // Тогда: выбор сохраняется через next-themes
+        expect(setTheme).toHaveBeenCalledWith('dark')
+    })
 })

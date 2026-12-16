@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 
 const { requireUserMock, listChatTasksForUserMock, pathMock } = vi.hoisted(() => ({
@@ -16,10 +16,19 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/actions/auth', () => ({ logoutAction: vi.fn() }))
 vi.mock('@/components/theme-toggle', () => ({
-    ThemeToggle: () => <button type="button" aria-label="Тема оформления" />,
+    ThemeToggle: ({ variant = 'icon' }: { variant?: 'icon' | 'row' }) =>
+        variant === 'row' ? (
+            <button type="button" aria-label="Тема" title="Тема">
+                Тема
+            </button>
+        ) : (
+            <button type="button" aria-label="Тема оформления" title="Тема оформления" />
+        ),
 }))
 vi.mock('next/image', () => ({
-    default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
+    default: ({ src, alt, className }: { src: string; alt: string; className?: string }) => (
+        <img src={src} alt={alt} className={className} />
+    ),
 }))
 
 import DashboardLayout from './layout'
@@ -40,6 +49,27 @@ async function renderLayout(children: React.ReactNode = <div>контент</div
     return render(ui)
 }
 
+/** Подменяет `matchMedia`: `true` — десктоп (`lg` и выше), `false` — мобильный. */
+function stubDesktop(isDesktop: boolean) {
+    vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockImplementation((query: string) => ({
+            matches: isDesktop,
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        }))
+    )
+}
+
+afterEach(() => {
+    vi.unstubAllGlobals()
+})
+
 describe('Layout защищённых страниц', () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -47,39 +77,40 @@ describe('Layout защищённых страниц', () => {
         listChatTasksForUserMock.mockResolvedValue([])
     })
 
-    it('должен показывать в шапке логотип-изображение вместо текстового названия', async () => {
+    it('должен показывать логотип вверху сайдбара, а не в верхней шапке', async () => {
         // Дано: авторизованный пользователь
-        // Когда: рендерится layout раздела (dashboard)
+        // Когда: рендерится layout раздела (dashboard) на десктопе
         await renderLayout()
 
-        // Тогда: слева логотип-картинка, а не текст «Study-Buddy»
-        const logo = screen.getByAltText('Study-Buddy')
-        expect(logo).toHaveAttribute('src', '/study-buddy-logo.png')
-        expect(screen.getByRole('link', { name: 'Study-Buddy' })).toHaveAttribute(
-            'href',
-            '/dashboard'
+        // Тогда: верхней шапки нет
+        expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+
+        // Тогда: вверху сайдбара логотип-ссылка на /dashboard вместо текста «Study-Buddy»
+        const sidebar = screen.getByTestId('app-sidebar')
+        const brand = sidebar.firstElementChild as HTMLElement
+        const logoLink = within(brand).getByRole('link', { name: 'Study-Buddy' })
+        expect(logoLink).toHaveAttribute('href', '/dashboard')
+        expect(within(logoLink).getByAltText('Study-Buddy')).toHaveAttribute(
+            'src',
+            '/study-buddy-logo.png'
         )
     })
 
-    it('должен оставлять в шапке только профиль, переключатель темы и выход', async () => {
-        // Дано: авторизованный пользователь
-        // Когда: рендерится layout
+    it('должен показывать в сайдбаре тему, профиль с email и выход', async () => {
+        // Дано: авторизованный пользователь с email из аккаунта
+        // Когда: рендерится layout на десктопе
         await renderLayout()
-        const header = screen.getByRole('banner')
+        const sidebar = screen.getByTestId('app-sidebar')
 
-        // Тогда: справа ровно три действия аккаунта
-        expect(within(header).getByRole('link', { name: 'Профиль: Анна' })).toHaveAttribute(
+        // Тогда: внизу сайдбара строка «Тема», профиль с именем и email и кнопка выхода
+        expect(within(sidebar).getByRole('button', { name: 'Тема' })).toBeInTheDocument()
+        expect(within(sidebar).getByRole('link', { name: 'Профиль: Анна' })).toHaveAttribute(
             'href',
             '/profile'
         )
-        expect(
-            within(header).getByRole('button', { name: 'Тема оформления' })
-        ).toBeInTheDocument()
-        expect(within(header).getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
-
-        // Тогда: навигации по страницам в шапке нет
-        expect(within(header).queryByRole('link', { name: 'Календарь' })).not.toBeInTheDocument()
-        expect(within(header).getAllByRole('link')).toHaveLength(2)
+        expect(within(sidebar).getByText('Анна')).toBeInTheDocument()
+        expect(within(sidebar).getByText('a@b.ru')).toBeInTheDocument()
+        expect(within(sidebar).getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
     })
 
     it('должен передавать чаты пользователя в боковую панель', async () => {
@@ -108,9 +139,9 @@ describe('Layout защищённых страниц', () => {
         expect(screen.queryAllByRole('listitem')).toHaveLength(0)
     })
 
-    it('должен разворачивать контент дашборда до 80% ширины, не растягивая шапку', async () => {
+    it('должен разворачивать контент дашборда до 80% ширины', async () => {
         // Дано: контент помечен `data-dashboard-wide`
-        // Когда: рендерится layout
+        // Когда: рендерится layout на десктопе
         await renderLayout(<div data-dashboard-wide>контент</div>)
 
         // Тогда: область контента снимает ограничение ширины и занимает 4/5 на десктопе
@@ -119,7 +150,44 @@ describe('Layout защищённых страниц', () => {
         expect(main).toHaveClass('has-[[data-dashboard-wide]]:max-w-none')
         expect(main).toHaveClass('has-[[data-dashboard-wide]]:lg:w-4/5')
 
-        // Тогда: шапка остаётся прежней ширины `max-w-5xl`
-        expect(screen.getByRole('banner').querySelector('.max-w-5xl')).not.toBeNull()
+        // Тогда: на десктопе верхней шапки нет
+        expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+    })
+})
+
+describe('Layout защищённых страниц: мобильная ширина', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        pathMock.current = '/dashboard'
+        listChatTasksForUserMock.mockResolvedValue([])
+        stubDesktop(false)
+    })
+
+    it('должен показывать мобильную шапку с гамбургером, логотипом и действиями аккаунта', async () => {
+        // Дано/Когда: layout отрисован на ширине меньше lg
+        await renderLayout()
+        const header = await screen.findByRole('banner')
+
+        // Тогда: в шапке есть гамбургер и логотип-ссылка на /dashboard
+        expect(within(header).getByRole('button', { name: 'Открыть меню' })).toBeInTheDocument()
+        const logoLink = within(header).getByRole('link', { name: 'Study-Buddy' })
+        expect(logoLink).toHaveAttribute('href', '/dashboard')
+        expect(within(logoLink).getByAltText('Study-Buddy')).toHaveAttribute(
+            'src',
+            '/study-buddy-logo.png'
+        )
+
+        // Тогда: в шапке остаются профиль, переключатель темы и выход
+        expect(within(header).getByRole('link', { name: 'Профиль: Анна' })).toHaveAttribute(
+            'href',
+            '/profile'
+        )
+        expect(
+            within(header).getByRole('button', { name: 'Тема оформления' })
+        ).toBeInTheDocument()
+        expect(within(header).getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
+
+        // Тогда: ширина шапки прежняя — max-w-5xl
+        expect(header.firstElementChild).toHaveClass('max-w-5xl')
     })
 })
