@@ -238,6 +238,7 @@ describe('Боковая панель: свёрнутое состояние', (
         expect(logoLink).toHaveAttribute('href', '/dashboard')
         const mascot = within(logoLink).getByAltText('Study-Buddy')
         expect(mascot).toHaveAttribute('src', '/study-buddy-mascot.png')
+        expect(mascot).toHaveClass('h-7')
         expect(mascot).toHaveClass('max-w-full')
         expect(logoLink).toHaveTextContent('')
     })

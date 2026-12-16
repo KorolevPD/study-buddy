@@ -58,10 +58,10 @@ function SidebarBrand({ collapsed }: { collapsed: boolean }) {
                     <Image
                         src={MASCOT_SRC}
                         alt="Study-Buddy"
-                        width={36}
-                        height={30}
+                        width={28}
+                        height={23}
                         priority
-                        className="h-9 w-auto max-w-full"
+                        className="h-7 w-auto max-w-full"
                     />
                 ) : (
                     <Image
