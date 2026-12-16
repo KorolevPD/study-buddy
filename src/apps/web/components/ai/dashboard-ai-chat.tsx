@@ -12,6 +12,7 @@ import {
 } from '@workspace/ui/components/sheet'
 import { cn } from '@workspace/ui/lib/utils'
 
+import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
 import { GeneralAIChatPanel } from './general-chat-panel'
 
 /**
@@ -24,10 +25,11 @@ import { GeneralAIChatPanel } from './general-chat-panel'
 export function DashboardAIChat() {
     return (
         <>
-            <div className="hidden lg:sticky lg:top-6 lg:block lg:self-start">
+            <div className="relative hidden lg:sticky lg:top-6 lg:block lg:self-start">
+                <WindowGlow />
                 <GeneralAIChatPanel
                     idPrefix="dashboard"
-                    className="rounded-2xl lg:h-[calc(100svh-3rem)]"
+                    className={cn('rounded-2xl lg:h-[calc(100svh-3rem)]', WINDOW_SURFACE_CLASS)}
                 />
             </div>
 

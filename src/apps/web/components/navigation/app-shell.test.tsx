@@ -65,6 +65,17 @@ describe('Боковая панель: развёрнутое состояние
         expect(screen.getByRole('link', { name: 'История' })).toBeInTheDocument()
     })
 
+    it('должен брать фон и текст панели из токенов sidebar, чтобы они оставались читаемыми', () => {
+        // Дано/Когда: панель развёрнута на десктопе
+        renderShell()
+
+        // Тогда: фон затемняется токеном `--sidebar`, а текст на нём — `--sidebar-foreground`
+        //         (значения затемнены в globals.css для обеих тем — Issue #67)
+        const sidebar = screen.getByTestId('app-sidebar')
+        expect(sidebar).toHaveClass('bg-sidebar')
+        expect(sidebar).toHaveClass('text-sidebar-foreground')
+    })
+
     it('должен выделять заголовок «Чаты» и отделять список разделителем', () => {
         // Дано/Когда: панель развёрнута
         renderShell()

@@ -10,9 +10,11 @@ import {
     DialogContent,
     DialogTitle,
 } from '@workspace/ui/components/dialog'
+import { cn } from '@workspace/ui/lib/utils'
 
 import { AIChatPanel } from '../ai/chat-panel'
 import { IconActionButton } from '../common/icon-action-button'
+import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
 import { TaskInfo } from '../tasks/task-info'
 import { DeleteTaskDialog } from './task-delete-dialog'
 import { TaskForm } from './task-form'
@@ -76,72 +78,82 @@ export function TaskModal({
             >
                 <DialogContent
                     data-task-modal
-                    className="sm:h-[85vh] sm:w-[75vw] sm:max-w-[75vw] sm:overflow-hidden sm:p-0"
+                    className="gap-0 overflow-y-visible border-0 bg-transparent p-0 shadow-none sm:h-[85vh] sm:w-[75vw] sm:max-w-[75vw] sm:p-0"
                 >
-                    <div className="absolute end-3 top-3 z-10 flex gap-1">
-                        <IconActionButton
-                            label="Открыть страницу"
-                            icon={<RiExternalLinkLine aria-hidden="true" />}
-                            onClick={handleOpenPage}
-                        />
-                        <IconActionButton
-                            label="Закрыть окно задачи"
-                            icon={<RiCloseLine aria-hidden="true" />}
-                            onClick={onClose}
-                        />
-                    </div>
+                    <WindowGlow />
 
-                    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-                        {/* Левая колонка: информация о задаче и команды либо форма редактирования. */}
-                        <div className="flex min-h-0 flex-col gap-3 border-b p-4 md:w-[28%] md:min-w-0 md:overflow-y-auto md:border-b-0 md:border-r md:p-6">
-                            {isEditing ? (
-                                <>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        className="self-start"
-                                        onClick={() => setIsEditing(false)}
-                                    >
-                                        <RiArrowLeftLine aria-hidden="true" />
-                                        Назад к задаче
-                                    </Button>
-                                    <DialogTitle className="font-heading text-lg font-semibold">
-                                        Редактировать задачу
-                                    </DialogTitle>
-                                    <TaskForm
-                                        mode="edit"
-                                        task={task}
-                                        todayIso={todayIso}
-                                        canCreateGroup={canCreateGroup}
-                                        onClose={() => setIsEditing(false)}
-                                        onSaved={handleSaved}
-                                    />
-                                </>
-                            ) : (
-                                <TaskInfo
-                                    task={task}
-                                    title={
-                                        <DialogTitle className="break-words text-xl">
-                                            {task.title}
-                                        </DialogTitle>
-                                    }
-                                    onEdit={() => setIsEditing(true)}
-                                    onDelete={() => setIsDeleting(true)}
-                                />
-                            )}
+                    <div
+                        data-testid="task-modal-surface"
+                        className={cn(
+                            WINDOW_SURFACE_CLASS,
+                            'flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl bg-background'
+                        )}
+                    >
+                        <div className="absolute end-3 top-3 z-10 flex gap-1">
+                            <IconActionButton
+                                label="Открыть страницу"
+                                icon={<RiExternalLinkLine aria-hidden="true" />}
+                                onClick={handleOpenPage}
+                            />
+                            <IconActionButton
+                                label="Закрыть окно задачи"
+                                icon={<RiCloseLine aria-hidden="true" />}
+                                onClick={onClose}
+                            />
                         </div>
 
-                        {/* Правая колонка: ИИ-чат без внешней обёртки, вплотную к краям окна. */}
-                        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                            <AIChatPanel
-                                layout="page"
-                                seamless
-                                taskId={task.id}
-                                taskTitle={task.title}
-                                description={task.description ?? null}
-                                attachments={task.attachments}
-                            />
+                        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+                            {/* Левая колонка: информация о задаче и команды либо форма редактирования. */}
+                            <div className="flex min-h-0 flex-col gap-3 border-b p-4 md:w-[28%] md:min-w-0 md:overflow-y-auto md:border-b-0 md:border-r md:p-6">
+                                {isEditing ? (
+                                    <>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="self-start"
+                                            onClick={() => setIsEditing(false)}
+                                        >
+                                            <RiArrowLeftLine aria-hidden="true" />
+                                            Назад к задаче
+                                        </Button>
+                                        <DialogTitle className="font-heading text-lg font-semibold">
+                                            Редактировать задачу
+                                        </DialogTitle>
+                                        <TaskForm
+                                            mode="edit"
+                                            task={task}
+                                            todayIso={todayIso}
+                                            canCreateGroup={canCreateGroup}
+                                            onClose={() => setIsEditing(false)}
+                                            onSaved={handleSaved}
+                                        />
+                                    </>
+                                ) : (
+                                    <TaskInfo
+                                        task={task}
+                                        title={
+                                            <DialogTitle className="break-words text-xl">
+                                                {task.title}
+                                            </DialogTitle>
+                                        }
+                                        onEdit={() => setIsEditing(true)}
+                                        onDelete={() => setIsDeleting(true)}
+                                    />
+                                )}
+                            </div>
+
+                            {/* Правая колонка: ИИ-чат без внешней обёртки, вплотную к краям окна. */}
+                            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                                <AIChatPanel
+                                    layout="page"
+                                    seamless
+                                    taskId={task.id}
+                                    taskTitle={task.title}
+                                    description={task.description ?? null}
+                                    attachments={task.attachments}
+                                />
+                            </div>
                         </div>
                     </div>
                 </DialogContent>

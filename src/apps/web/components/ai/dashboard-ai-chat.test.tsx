@@ -68,6 +68,18 @@ describe('Общий ИИ-чат на дашборде', () => {
         expect(trigger).toHaveFocus()
     })
 
+    it('должен окружать панель чата на дашборде лаймовым свечением и тонкой обводкой', () => {
+        // Дано/Когда: дашборд отрисован на десктопе
+        renderChat()
+
+        // Тогда: позади панели — мягкое лаймовое свечение, а у панели — тонкая лаймовая обводка
+        expect(screen.getByTestId('window-glow')).toBeInTheDocument()
+        const panel = document.querySelector('[data-slot="general-ai-panel"]') as HTMLElement
+        expect(panel).not.toBeNull()
+        expect(panel).toHaveClass('border-primary/30')
+        expect(panel).toHaveClass('ring-primary/10')
+    })
+
     it('должен отдавать чат и на десктопе, и в шторке из одного серверного запроса', async () => {
         // Дано: дашборд отрисован
         const fetchMock = vi

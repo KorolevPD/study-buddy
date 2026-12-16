@@ -1,6 +1,8 @@
 import { buttonVariants } from '@workspace/ui/components/button'
 import { cn } from '@workspace/ui/lib/utils'
 
+import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
+
 /**
  * Товар-заглушка каталога магазина.
  *
@@ -104,26 +106,28 @@ function StoreImagePlaceholderIcon() {
 }
 
 /**
- * Каталог магазина: тёмный контейнер с мягким лаймовым свечением, шапкой
+ * Каталог магазина: контейнер с мягким лаймовым свечением, шапкой
  * «КАТАЛОГ» и сеткой из шести карточек-заглушек.
  *
- * Каталог всегда отображается как тёмная панель (`dark` scoped на контейнер),
- * поэтому заголовок читается белым, а акценты — лаймовыми, независимо от
- * выбранной темы приложения. Функционал корзины намеренно отсутствует.
+ * Каталог следует активной теме (Issue #67): в светлой теме фон окна белый,
+ * текст чёрный, карточки и строка баланса — серые, лаймовые тексты —
+ * контрастные (`--primary-foreground`); в тёмной теме каталог тёмный.
+ * Принудительный класс `dark` с контейнера убран, цвета берутся из токенов.
+ * Функционал корзины намеренно отсутствует.
  */
 export function StoreCatalog({ pointsBalance }: { pointsBalance: number }) {
     return (
         <div className="relative w-full">
             {/* Мягкое лаймовое свечение позади контейнера (как на других страницах). */}
-            <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-2 rounded-[2.25rem] bg-primary/15 blur-2xl"
-            />
+            <WindowGlow />
 
             <section
                 aria-labelledby="store-catalog-heading"
                 data-testid="store-catalog"
-                className="dark relative flex w-full flex-col gap-5 rounded-[1.75rem] border border-primary/30 bg-card/80 p-4 ring-1 ring-primary/10 sm:p-6"
+                className={cn(
+                    WINDOW_SURFACE_CLASS,
+                    'flex w-full flex-col gap-5 rounded-[1.75rem] bg-card p-4 sm:p-6'
+                )}
             >
                 <header className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
                     <StoreMenuIcon />
@@ -136,11 +140,11 @@ export function StoreCatalog({ pointsBalance }: { pointsBalance: number }) {
                     <StoreCartIcon />
                 </header>
 
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-muted/40 px-4 py-3">
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-muted px-4 py-3">
                     <span className="text-sm text-muted-foreground">Ваш баланс</span>
                     <span
                         data-testid="store-points-balance"
-                        className="font-heading text-lg font-semibold text-primary tabular-nums"
+                        className="font-heading text-lg font-semibold text-primary-foreground tabular-nums dark:text-primary"
                     >
                         {pointsBalance} поинтов
                     </span>
@@ -149,15 +153,15 @@ export function StoreCatalog({ pointsBalance }: { pointsBalance: number }) {
                 <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {STORE_PRODUCTS.map((product) => (
                         <li key={product.id} className="flex">
-                            <article className="flex h-full w-full flex-col gap-3 rounded-2xl border border-border/60 bg-card p-3 transition-transform duration-200 ease-out hover:scale-[1.02] focus-within:scale-[1.02] motion-reduce:transition-none motion-reduce:hover:scale-100">
+                            <article className="flex h-full w-full flex-col gap-3 rounded-2xl border border-border/60 bg-muted p-3 transition-transform duration-200 ease-out hover:scale-[1.02] focus-within:scale-[1.02] motion-reduce:transition-none motion-reduce:hover:scale-100">
                                 <div
                                     aria-hidden="true"
-                                    className="flex aspect-[4/3] items-center justify-center rounded-xl bg-muted text-muted-foreground"
+                                    className="flex aspect-[4/3] items-center justify-center rounded-xl bg-card text-muted-foreground"
                                 >
                                     <StoreImagePlaceholderIcon />
                                 </div>
                                 <h3 className="font-medium text-foreground">{product.name}</h3>
-                                <p className="font-semibold text-primary tabular-nums">
+                                <p className="font-semibold text-primary-foreground tabular-nums dark:text-primary">
                                     {product.points} поинтов
                                 </p>
                                 <button

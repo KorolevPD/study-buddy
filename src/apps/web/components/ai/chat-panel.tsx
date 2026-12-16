@@ -57,6 +57,8 @@ interface AIChatPanelProps {
      * к краям окна (используется в модальной карточке задания).
      */
     seamless?: boolean
+    /** Дополнительные классы внешней поверхности панели. */
+    className?: string
 }
 
 /**
@@ -73,6 +75,7 @@ export function AIChatPanel({
     onClose,
     layout = 'modal',
     seamless = false,
+    className,
 }: AIChatPanelProps) {
     const [draft, setDraft] = useState('')
     const [selectedAttachmentIds, setSelectedAttachmentIds] = useState<string[]>([])
@@ -131,7 +134,8 @@ export function AIChatPanel({
                           'fixed inset-0 z-50 bg-background',
                           // Десктоп: колонка справа внутри диалога, не уже 640 px.
                           'sm:static sm:inset-auto sm:z-auto sm:h-full sm:min-h-0 sm:flex-1 sm:min-w-[640px] sm:shrink-0 sm:rounded-2xl sm:bg-card sm:ring-1 sm:ring-foreground/10',
-                      ]
+                      ],
+                className
             )}
         >
             <header
