@@ -239,9 +239,9 @@ export function AppShell({ user, chats, children }: AppShellProps) {
                 {/*
                  * Обычные страницы ограничены `max-w-5xl`. Дашборд с общим ИИ-чатом
                  * помечает контент атрибутом `data-dashboard-wide` и разворачивается
-                 * на 80% ширины колонки контента; мобильная шапка при этом не меняется.
+                 * на всю ширину колонки контента; мобильная шапка при этом не меняется.
                  */}
-                <main className="mx-auto w-full max-w-5xl flex-1 p-6 has-[[data-dashboard-wide]]:max-w-none has-[[data-dashboard-wide]]:lg:w-4/5">
+                <main className="mx-auto w-full max-w-5xl flex-1 p-6 has-[[data-dashboard-wide]]:max-w-none">
                     {children}
                 </main>
             </div>

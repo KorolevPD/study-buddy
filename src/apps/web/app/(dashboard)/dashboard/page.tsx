@@ -31,14 +31,18 @@ export default async function DashboardPage() {
 
     return (
         // Маркер расширенной области контента: layout разворачивает такую
-        // страницу на 80% ширины вьюпорта (шапка остаётся `max-w-5xl`).
-        <div data-dashboard-wide className="w-full">
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:items-start">
-                <div className="flex min-w-0 flex-col gap-8">
-                    <h1 className="font-heading text-3xl font-semibold tracking-tight">
-                        Привет, {user.name}!
-                    </h1>
+        // страницу на всю ширину колонки контента (шапка остаётся `max-w-5xl`).
+        <div data-dashboard-wide className="flex w-full flex-col gap-8">
+            <h1 className="font-heading text-3xl font-semibold tracking-tight">
+                Привет, {user.name}!
+            </h1>
 
+            {/*
+             * Приветствие вынесено над сеткой, чтобы верх колонки ИИ-чата
+             * совпадал с верхом блока карточек статистики в левой колонке.
+             */}
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+                <div className="flex min-w-0 flex-col gap-8">
                     <StatsCards stats={stats} />
 
                     <UpcomingTasks

@@ -139,16 +139,17 @@ describe('Layout защищённых страниц', () => {
         expect(screen.queryAllByRole('listitem')).toHaveLength(0)
     })
 
-    it('должен разворачивать контент дашборда до 80% ширины', async () => {
+    it('должен разворачивать контент дашборда на всю ширину страницы', async () => {
         // Дано: контент помечен `data-dashboard-wide`
         // Когда: рендерится layout на десктопе
         await renderLayout(<div data-dashboard-wide>контент</div>)
 
-        // Тогда: область контента снимает ограничение ширины и занимает 4/5 на десктопе
+        // Тогда: область контента снимает ограничение ширины и занимает всю колонку
         const main = screen.getByRole('main')
+        expect(main).toHaveClass('w-full')
         expect(main).toHaveClass('max-w-5xl')
         expect(main).toHaveClass('has-[[data-dashboard-wide]]:max-w-none')
-        expect(main).toHaveClass('has-[[data-dashboard-wide]]:lg:w-4/5')
+        expect(main).not.toHaveClass('has-[[data-dashboard-wide]]:lg:w-4/5')
 
         // Тогда: на десктопе верхней шапки нет
         expect(screen.queryByRole('banner')).not.toBeInTheDocument()

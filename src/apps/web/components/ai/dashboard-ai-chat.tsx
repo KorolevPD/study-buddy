@@ -25,11 +25,20 @@ import { GeneralAIChatPanel } from './general-chat-panel'
 export function DashboardAIChat() {
     return (
         <>
-            <div className="relative hidden lg:sticky lg:top-6 lg:block lg:self-start">
+            <div className="relative hidden min-w-0 lg:sticky lg:top-6 lg:block lg:self-start">
                 <WindowGlow />
+                {/*
+                 * Высота учитывает верхний отступ main (`p-6`), строку приветствия
+                 * (`text-3xl` — 2.25rem), зазор `gap-8` до сетки и нижний отступ
+                 * `p-6`: 1.5 + 2.25 + 2 + 1.5 = 7.25rem. Так чат вместе с
+                 * выравниванием по карточкам статистики целиком помещается в экран.
+                 */}
                 <GeneralAIChatPanel
                     idPrefix="dashboard"
-                    className={cn('rounded-2xl lg:h-[calc(100svh-3rem)]', WINDOW_SURFACE_CLASS)}
+                    className={cn(
+                        'rounded-2xl lg:h-[calc(100svh-7.25rem)]',
+                        WINDOW_SURFACE_CLASS
+                    )}
                 />
             </div>
 
