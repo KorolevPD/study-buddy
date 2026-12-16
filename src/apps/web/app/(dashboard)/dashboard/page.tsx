@@ -31,7 +31,7 @@ export default async function DashboardPage() {
 
     return (
         // Маркер расширенной области контента: layout разворачивает такую
-        // страницу на 80% ширины вьюпорта (шапка остаётся `max-w-5xl`).
+        // страницу на всю ширину колонки контента (шапка остаётся `max-w-5xl`).
         <div data-dashboard-wide className="flex w-full flex-col gap-8">
             <h1 className="font-heading text-3xl font-semibold tracking-tight">
                 Привет, {user.name}!
