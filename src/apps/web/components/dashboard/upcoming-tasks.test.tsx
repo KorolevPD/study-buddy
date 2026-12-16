@@ -128,6 +128,23 @@ describe('Ближайшие задачи: строки и приоритет', 
         expect(row).toBeInTheDocument()
     })
 
+    it('должен окружать окно ближайших задач лаймовым свечением и тонкой обводкой', () => {
+        // Дано/Когда: открыт дашборд с задачей
+        render(
+            <UpcomingTasks
+                tasks={[makeTask('t1', '2026-12-09', '2026-12-09', 'Задача')]}
+                todayIso={TODAY}
+            />
+        )
+
+        // Тогда: позади окна — свечение, а у поверхности — тонкая лаймовая обводка
+        expect(screen.getByTestId('window-glow')).toBeInTheDocument()
+        const card = document.querySelector('[data-slot="card"]') as HTMLElement
+        expect(card).not.toBeNull()
+        expect(card).toHaveClass('border-primary/30')
+        expect(card).toHaveClass('ring-primary/10')
+    })
+
     it('должен сохранять пустое состояние без интерактивных строк', () => {
         // Дано: подходящих задач нет
         // Когда/Тогда: показано пустое состояние, строк-кнопок нет

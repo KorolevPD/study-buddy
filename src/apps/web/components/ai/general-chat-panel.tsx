@@ -80,6 +80,7 @@ export function GeneralAIChatPanel({
 
     return (
         <div
+            data-slot="general-ai-panel"
             className={cn(
                 'flex h-full min-h-0 w-full flex-col overflow-hidden bg-card ring-1 ring-foreground/10',
                 className

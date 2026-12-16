@@ -16,6 +16,7 @@ import {
 import { AIChatPanel } from '@/components/ai/chat-panel'
 import { DeleteTaskDialog } from '@/components/calendar/task-delete-dialog'
 import { TaskFormDialog } from '@/components/calendar/task-form-dialog'
+import { WINDOW_SURFACE_CLASS, WindowGlow } from '@/components/common/window-glow'
 import { TaskInfo } from '@/components/tasks/task-info'
 
 interface TaskPageViewProps {
@@ -84,14 +85,18 @@ export function TaskPageView({
 
             {/* Чат: на мобильном — на весь экран, на десктопе — правая колонка (~3/4). */}
             <div className="flex min-h-0 flex-1 flex-col p-3 lg:p-0">
-                <AIChatPanel
-                    layout="page"
-                    taskId={task.id}
-                    taskTitle={task.title}
-                    description={task.description ?? null}
-                    attachments={task.attachments}
-                    onClose={() => router.push('/calendar')}
-                />
+                <div className="relative flex min-h-0 flex-1 flex-col">
+                    <WindowGlow />
+                    <AIChatPanel
+                        layout="page"
+                        className={WINDOW_SURFACE_CLASS}
+                        taskId={task.id}
+                        taskTitle={task.title}
+                        description={task.description ?? null}
+                        attachments={task.attachments}
+                        onClose={() => router.push('/calendar')}
+                    />
+                </div>
             </div>
 
             {/* Мобильное окно с информацией о задаче. */}

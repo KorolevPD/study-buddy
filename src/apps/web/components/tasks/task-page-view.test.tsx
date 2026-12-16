@@ -158,6 +158,18 @@ describe('Полноценная страница задания', () => {
         ).not.toBeInTheDocument()
     })
 
+    it('должен окружать страницу задачи с чатом лаймовым свечением и тонкой обводкой', async () => {
+        // Дано/Когда: открыта страница задания
+        renderPage()
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: позади панели чата — свечение, у панели — тонкая лаймовая обводка
+        expect(screen.getByTestId('window-glow')).toBeInTheDocument()
+        const panel = document.getElementById('task-ai-panel') as HTMLElement
+        expect(panel).toHaveClass('border-primary/30')
+        expect(panel).toHaveClass('ring-primary/10')
+    })
+
     it('должен скрывать «Редактировать» и «Удалить» у чужого группового задания', async () => {
         // Дано: студент открыл групповое задание преподавателя (canEdit = false)
         render(

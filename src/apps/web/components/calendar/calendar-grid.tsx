@@ -16,6 +16,7 @@ import { Badge } from '@workspace/ui/components/badge'
 import { Button } from '@workspace/ui/components/button'
 import { Card } from '@workspace/ui/components/card'
 import { cn } from '@workspace/ui/lib/utils'
+import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
 import {
     getTasksForDay,
     layoutWeek,
@@ -391,8 +392,13 @@ export function CalendarGrid({
     const baseTaskById = new Map(tasks.map((task) => [task.id, task]))
 
     return (
-        <Card data-calendar-grid className="overflow-hidden [--card-spacing:0px]">
-            <div className="grid grid-cols-7 border-b bg-muted/40">
+        <div className="relative">
+            <WindowGlow />
+            <Card
+                data-calendar-grid
+                className={cn('overflow-hidden [--card-spacing:0px]', WINDOW_SURFACE_CLASS)}
+            >
+                <div className="grid grid-cols-7 border-b bg-muted/40">
                 {WEEKDAY_LABELS.map((label) => (
                     <div
                         key={label}
@@ -449,7 +455,8 @@ export function CalendarGrid({
                                         }}
                                         className={cn(
                                             'group relative flex h-full min-h-16 cursor-pointer flex-col gap-1 border-r p-1 last:border-r-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:p-1.5',
-                                            outside && 'bg-muted/30 text-muted-foreground',
+                                            outside &&
+                                                'bg-muted/60 text-muted-foreground dark:bg-muted/30',
                                             today && 'bg-accent/50',
                                             selected && 'ring-2 ring-primary/60 ring-inset'
                                         )}
@@ -550,6 +557,7 @@ export function CalendarGrid({
                     </div>
                 )
             })}
-        </Card>
+            </Card>
+        </div>
     )
 }

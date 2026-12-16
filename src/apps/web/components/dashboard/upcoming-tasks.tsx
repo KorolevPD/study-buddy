@@ -13,6 +13,7 @@ import {
 import { cn } from '@workspace/ui/lib/utils'
 
 import { useIsDesktop } from '@/lib/use-media-query'
+import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
 import { PRIORITY_SOLID_TONE, PRIORITY_SR_LABEL } from '../calendar/priority-tone'
 import { DeleteTaskDialog } from '../calendar/task-delete-dialog'
 import { TaskDetailsDialog } from '../calendar/task-details-dialog'
@@ -121,51 +122,55 @@ export function UpcomingTasks({
                     </EmptyHeader>
                 </Empty>
             ) : (
-                <Card className="[--card-spacing:0px]">
-                    <CardContent>
-                        <ul className="flex flex-col divide-y">
-                            {visibleTasks.map((task) => {
-                                const { color } = getTaskPriority(
-                                    task.startDate,
-                                    task.endDate,
-                                    todayIso
-                                )
-                                return (
-                                    <li key={task.id} className="flex">
-                                        <button
-                                            type="button"
-                                            data-task-id={task.id}
-                                            data-priority-color={color}
-                                            ref={(element) => {
-                                                if (element) rowRefs.current.set(task.id, element)
-                                                else rowRefs.current.delete(task.id)
-                                            }}
-                                            onClick={() => openTask(task)}
-                                            className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none motion-reduce:transition-none"
-                                        >
-                                            <span
-                                                aria-hidden="true"
-                                                className={cn(
-                                                    'h-8 w-1 shrink-0 rounded-full',
-                                                    PRIORITY_SOLID_TONE[color]
-                                                )}
-                                            />
-                                            <span className="min-w-0 flex-1 truncate font-medium">
-                                                {task.title}
-                                            </span>
-                                            <span className="sr-only">
-                                                {PRIORITY_SR_LABEL[color]}.
-                                            </span>
-                                            <span className="shrink-0 text-sm text-muted-foreground">
-                                                до {formatDateLabel(task.endDate)}
-                                            </span>
-                                        </button>
-                                    </li>
-                                )
-                            })}
-                        </ul>
-                    </CardContent>
-                </Card>
+                <div className="relative">
+                    <WindowGlow />
+                    <Card className={cn('[--card-spacing:0px]', WINDOW_SURFACE_CLASS)}>
+                        <CardContent>
+                            <ul className="flex flex-col divide-y">
+                                {visibleTasks.map((task) => {
+                                    const { color } = getTaskPriority(
+                                        task.startDate,
+                                        task.endDate,
+                                        todayIso
+                                    )
+                                    return (
+                                        <li key={task.id} className="flex">
+                                            <button
+                                                type="button"
+                                                data-task-id={task.id}
+                                                data-priority-color={color}
+                                                ref={(element) => {
+                                                    if (element)
+                                                        rowRefs.current.set(task.id, element)
+                                                    else rowRefs.current.delete(task.id)
+                                                }}
+                                                onClick={() => openTask(task)}
+                                                className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none motion-reduce:transition-none"
+                                            >
+                                                <span
+                                                    aria-hidden="true"
+                                                    className={cn(
+                                                        'h-8 w-1 shrink-0 rounded-full',
+                                                        PRIORITY_SOLID_TONE[color]
+                                                    )}
+                                                />
+                                                <span className="min-w-0 flex-1 truncate font-medium">
+                                                    {task.title}
+                                                </span>
+                                                <span className="sr-only">
+                                                    {PRIORITY_SR_LABEL[color]}.
+                                                </span>
+                                                <span className="shrink-0 text-sm text-muted-foreground">
+                                                    до {formatDateLabel(task.endDate)}
+                                                </span>
+                                            </button>
+                                        </li>
+                                    )
+                                })}
+                            </ul>
+                        </CardContent>
+                    </Card>
+                </div>
             )}
 
             {isDesktop && taskModal ? (

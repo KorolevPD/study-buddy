@@ -101,4 +101,14 @@ describe('Полоса недели: интерактивность дней', (
         const link = screen.getByRole('link', { name: /Открыть календарь/ })
         expect(link).toHaveAttribute('href', '/calendar')
     })
+
+    it('должен красить текстовую ссылку «Открыть календарь» контрастным цветом в светлой теме', () => {
+        // Дано/Когда: открыт дашборд
+        render(<WeekStrip days={DAYS} todayIso={TODAY} />)
+
+        // Тогда: текст ссылки без фона контрастный — тёмно-зелёный в светлой теме, лаймовый в тёмной
+        const link = screen.getByRole('link', { name: /Открыть календарь/ })
+        expect(link).toHaveClass('text-primary-foreground')
+        expect(link).toHaveClass('dark:text-primary')
+    })
 })

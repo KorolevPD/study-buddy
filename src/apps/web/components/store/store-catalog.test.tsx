@@ -18,16 +18,58 @@ describe('Каталог магазина', () => {
         expect(screen.getByTestId('store-cart-icon')).toHaveClass('text-primary')
     })
 
-    it('должен оформлять контейнер каталога как тёмную панель с лаймовой обводкой и свечением', () => {
+    it('должен следовать активной теме: без принудительного тёмного класса, с лаймовой обводкой', () => {
         // Дано/Когда: открыт каталог магазина
         render(<StoreCatalog pointsBalance={0} />)
 
-        // Тогда: контейнер тёмный, скруглён, с лаймовой обводкой и лаймовым свечением
+        // Тогда: принудительный класс `dark` снят, цвета берутся из токенов темы,
+        //         у контейнера лаймовая обводка и прежнее скругление
         const container = screen.getByTestId('store-catalog')
-        expect(container).toHaveClass('dark')
+        expect(container).not.toHaveClass('dark')
         expect(container).toHaveClass('rounded-[1.75rem]')
         expect(container).toHaveClass('border-primary/30')
         expect(container).toHaveClass('ring-primary/10')
+    })
+
+    it('должен окружать каталог мягким лаймовым свечением с усилением в светлой теме', () => {
+        // Дано/Когда: открыт каталог магазина
+        render(<StoreCatalog pointsBalance={0} />)
+
+        // Тогда: позади контейнера есть размытый лаймовый слой,
+        //         в светлой теме он ярче (`bg-primary/30`), в тёмной — прежний (`dark:bg-primary/15`)
+        const glow = screen.getByTestId('window-glow')
+        expect(glow).toHaveClass('bg-primary/30')
+        expect(glow).toHaveClass('dark:bg-primary/15')
+        expect(glow).toHaveClass('blur-2xl')
+    })
+
+    it('должен делать карточки и строку баланса серыми, а лаймовый текст — контрастным в светлой теме', () => {
+        // Дано/Когда: открыт каталог магазина
+        const { container } = render(<StoreCatalog pointsBalance={500} />)
+
+        // Тогда: карточки товаров и строка «Ваш баланс» — серые (`bg-muted`)
+        const card = screen.getAllByRole('listitem')[0]?.querySelector('article')
+        expect(card).toHaveClass('bg-muted')
+        expect(container.querySelector('.bg-muted')).not.toBeNull()
+
+        // Тогда: лаймовый текст контрастный — тёмно-зелёный в светлой теме, лаймовый в тёмной
+        const balance = screen.getByTestId('store-points-balance')
+        expect(balance).toHaveClass('text-primary-foreground')
+        expect(balance).toHaveClass('dark:text-primary')
+    })
+
+    it('должен инвертировать цвета заглушек фото относительно тёмной темы через токены темы', () => {
+        // Дано/Когда: открыт каталог магазина в светлой теме
+        render(<StoreCatalog pointsBalance={0} />)
+
+        // Тогда: блок заглушки больше не заперт в тёмной теме и берёт цвета из токенов —
+        //         фон следует `--card`, иконка — `--muted-foreground`, то есть светлый в светлой теме
+        const placeholder = screen.getAllByTestId('store-image-placeholder')[0]
+        const frame = placeholder?.parentElement
+        expect(frame).toHaveAttribute('aria-hidden', 'true')
+        expect(frame).toHaveClass('bg-card')
+        expect(frame).toHaveClass('text-muted-foreground')
+        expect(screen.getByTestId('store-catalog')).not.toHaveClass('dark')
     })
 
     it('должен отображать ровно 6 карточек товаров-заглушек', () => {

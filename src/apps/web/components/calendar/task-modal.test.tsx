@@ -210,6 +210,18 @@ describe('Единое модальное окно задачи', () => {
         expect(wrapper?.className).not.toContain('md:p-5')
     })
 
+    it('должен окружать окно задачи лаймовым свечением и тонкой обводкой', async () => {
+        // Дано/Когда: открыто модальное окно задачи
+        renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: позади окна — мягкое лаймовое свечение, у поверхности — тонкая лаймовая обводка
+        expect(screen.getByTestId('window-glow')).toBeInTheDocument()
+        const surface = screen.getByTestId('task-modal-surface')
+        expect(surface).toHaveClass('border-primary/30')
+        expect(surface).toHaveClass('ring-primary/10')
+    })
+
     it('должен ставить иконку «Открыть страницу» слева от кнопки закрытия в правом верхнем углу', async () => {
         // Дано/Когда: открыто модальное окно задачи
         renderModal()

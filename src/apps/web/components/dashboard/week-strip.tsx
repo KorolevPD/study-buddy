@@ -30,7 +30,7 @@ export function WeekStrip({ days, todayIso }: WeekStripProps) {
                 </h2>
                 <Link
                     href="/calendar"
-                    className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                    className="text-sm font-medium text-primary-foreground underline-offset-4 hover:underline dark:text-primary"
                 >
                     Открыть календарь →
                 </Link>

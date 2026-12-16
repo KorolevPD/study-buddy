@@ -204,6 +204,39 @@ describe('Сетка календаря', () => {
         expect(container.querySelectorAll('[data-outside-month="true"]')).toHaveLength(11)
     })
 
+    it('должен затемнять дни других месяцев, чтобы они отличались от дней текущего', () => {
+        // Дано/Когда: открыт декабрь 2026 в светлой теме
+        const { container } = renderGrid()
+
+        // Тогда: ячейки других месяцев темнее (`bg-muted/60`), в тёмной теме — прежняя приглушённость
+        const outside = container.querySelector('[data-outside-month="true"]') as HTMLElement
+        expect(outside).toHaveClass('bg-muted/60')
+        expect(outside).toHaveClass('dark:bg-muted/30')
+    })
+
+    it('должен окружать блок календаря лаймовым свечением и тонкой обводкой', () => {
+        // Дано/Когда: открыт календарь
+        const { container } = renderGrid()
+
+        // Тогда: позади блока — мягкое лаймовое свечение и тонкая лаймовая обводка (как у каталога)
+        expect(screen.getByTestId('window-glow')).toBeInTheDocument()
+        const card = container.querySelector('[data-calendar-grid]') as HTMLElement
+        expect(card).toHaveClass('border-primary/30')
+        expect(card).toHaveClass('ring-primary/10')
+    })
+
+    it('должен красить текст зелёной задачи контрастным цветом в светлой теме', () => {
+        // Дано: есть задача низкого приоритета (зелёная)
+        const { container } = renderGrid(PRIORITY_TASKS)
+
+        // Когда: читается отрезок зелёной задачи
+        const greenSegment = container.querySelector('[data-color="green"]') as HTMLElement
+
+        // Тогда: текст контрастный — тёмно-зелёный в светлой теме, лаймовый в тёмной
+        expect(greenSegment).toHaveClass('text-primary-foreground')
+        expect(greenSegment).toHaveClass('dark:text-primary')
+    })
+
     it('должен показывать задачу одного дня компактной карточкой', () => {
         // Дано/Когда: у пользователя есть задача на 4 декабря
         renderGrid([SINGLE_TASK])

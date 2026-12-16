@@ -9,11 +9,18 @@ import type { TaskPriorityColor } from '@workspace/lib'
  * не разъезжались между экранами.
  */
 
-/** Цвет отрезка задачи в сетке календаря (фон, рамка, текст). */
+/**
+ * Цвет отрезка задачи в сетке календаря (фон, рамка, текст).
+ *
+ * Зелёный (низкий приоритет) текст в светлой теме — контрастный
+ * `--primary-foreground` (тёмно-зелёный, как текст на выделении «сегодня»),
+ * иначе светлый `--primary` сливается с белым фоном; в тёмной теме остаётся
+ * прежний лаймовый `--primary` (Issue #67).
+ */
 export const PRIORITY_SEGMENT_TONE: Record<TaskPriorityColor, string> = {
     red: 'border-destructive/40 bg-destructive/15 text-destructive',
     yellow: 'border-chart-1/60 bg-chart-1/20 text-foreground',
-    green: 'border-primary/20 bg-primary/10 text-primary',
+    green: 'border-primary/20 bg-primary/10 text-primary-foreground dark:text-primary',
 }
 
 /** Сплошной цвет индикатора приоритета: точка в списке или полоска на дашборде. */

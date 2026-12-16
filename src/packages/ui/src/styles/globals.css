@@ -36,13 +36,14 @@
     --chart-4: oklch(0.555 0.163 48.998);
     --chart-5: oklch(0.473 0.137 46.201);
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0.001 106.423);
+    /* Боковая панель темнее фона (Issue #67): светло-серая, а не почти белая. */
+    --sidebar: oklch(0.93 0.006 106.423);
     --sidebar-foreground: oklch(0.147 0.004 49.25);
     --sidebar-primary: oklch(0.648 0.2 131.684);
     --sidebar-primary-foreground: oklch(0.986 0.031 120.757);
-    --sidebar-accent: oklch(0.97 0.001 106.424);
+    --sidebar-accent: oklch(0.885 0.008 106.424);
     --sidebar-accent-foreground: oklch(0.216 0.006 56.043);
-    --sidebar-border: oklch(0.923 0.003 48.717);
+    --sidebar-border: oklch(0.87 0.004 48.717);
     --sidebar-ring: oklch(0.709 0.01 56.259);
 }
 
@@ -70,11 +71,12 @@
     --chart-3: oklch(0.666 0.179 58.318);
     --chart-4: oklch(0.555 0.163 48.998);
     --chart-5: oklch(0.473 0.137 46.201);
-    --sidebar: oklch(0.216 0.006 56.043);
+    /* Боковая панель темнее фона (Issue #67): глубже прежнего значения. */
+    --sidebar: oklch(0.175 0.006 56.043);
     --sidebar-foreground: oklch(0.985 0.001 106.423);
     --sidebar-primary: oklch(0.768 0.233 130.85);
     --sidebar-primary-foreground: oklch(0.274 0.072 132.109);
-    --sidebar-accent: oklch(0.268 0.007 34.298);
+    --sidebar-accent: oklch(0.235 0.007 34.298);
     --sidebar-accent-foreground: oklch(0.985 0.001 106.423);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.553 0.013 58.071);
