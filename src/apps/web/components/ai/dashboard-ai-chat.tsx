@@ -25,7 +25,7 @@ import { GeneralAIChatPanel } from './general-chat-panel'
 export function DashboardAIChat() {
     return (
         <>
-            <div className="relative hidden lg:sticky lg:top-6 lg:block lg:self-start">
+            <div className="relative hidden min-w-0 lg:sticky lg:top-6 lg:block lg:self-start">
                 <WindowGlow />
                 <GeneralAIChatPanel
                     idPrefix="dashboard"

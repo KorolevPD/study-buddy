@@ -149,6 +149,20 @@ describe('Страница /dashboard', () => {
         expect(screen.getByText('5 задач')).toBeInTheDocument()
     })
 
+    it('должен отдавать колонке чата ~40% ширины сетки, а левой колонке — ~60%', async () => {
+        // Дано/Когда: открывается /dashboard на десктопе
+        await renderPage([])
+
+        // Тогда: сетка задаёт колонки в пропорции 3:2 (60% / 40%)
+        const grid = document.querySelector<HTMLElement>('[data-dashboard-wide] > div.grid')
+        expect(grid).not.toBeNull()
+        expect(grid).toHaveClass('lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')
+
+        // Тогда: у колонки чата нет фиксированного минимума или максимума ширины
+        expect(grid?.className).not.toContain('minmax(20rem,24rem)')
+        expect(grid?.className).not.toMatch(/minmax\(\d+(?:\.\d+)?rem,\s*\d/)
+    })
+
     it('должен помечать контент расширенным и ставить чат ИИ после блоков дашборда', async () => {
         // Дано/Когда: открывается /dashboard с задачей
         await renderPage([makeTask('t1', '2026-12-10', '2026-12-10')])

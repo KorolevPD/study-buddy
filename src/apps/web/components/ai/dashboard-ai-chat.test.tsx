@@ -80,6 +80,45 @@ describe('Общий ИИ-чат на дашборде', () => {
         expect(panel).toHaveClass('ring-primary/10')
     })
 
+    it('должен растягивать десктопную панель чата по ширине колонки без ограничения max-width', () => {
+        // Дано/Когда: дашборд отрисован на десктопе
+        renderChat()
+
+        // Тогда: обёртка чата — липкая колонка сетки с прежней высотой, без фиксированной ширины
+        const panel = document.querySelector<HTMLElement>('[data-slot="general-ai-panel"]')
+        expect(panel).not.toBeNull()
+        const wrapper = panel?.parentElement as HTMLElement
+        expect(wrapper).toHaveClass('lg:sticky')
+        expect(wrapper).toHaveClass('lg:top-6')
+        expect(wrapper).toHaveClass('lg:self-start')
+        expect(wrapper).toHaveClass('min-w-0')
+        expect(wrapper.className).not.toMatch(/max-w-/)
+
+        // Тогда: панель занимает всю ширину колонки, сохраняет высоту и не ограничена max-width
+        expect(panel).toHaveClass('w-full')
+        expect(panel).toHaveClass('lg:h-[calc(100svh-3rem)]')
+        expect(panel?.className).not.toMatch(/max-w-/)
+
+        // Тогда: композер растягивается по ширине панели
+        const form = panel?.querySelector('form') as HTMLFormElement
+        expect(form).toHaveClass('flex')
+        expect(form).not.toHaveClass('max-w-full')
+        expect(form.className).not.toMatch(/max-w-/)
+    })
+
+    it('должен сохранять ширину мобильной шторки с чатом на узких экранах', async () => {
+        // Дано: дашборд на мобильной ширине
+        renderChat()
+
+        // Когда: пользователь открывает шторку «ИИ-помощник»
+        fireEvent.click(screen.getByRole('button', { name: 'ИИ-помощник' }))
+        const dialog = await screen.findByRole('dialog')
+
+        // Тогда: шторка занимает всю ширину на узких экранах и ограничена sm:max-w-md
+        expect(dialog).toHaveClass('w-full')
+        expect(dialog).toHaveClass('sm:max-w-md')
+    })
+
     it('должен отдавать чат и на десктопе, и в шторке из одного серверного запроса', async () => {
         // Дано: дашборд отрисован
         const fetchMock = vi
