@@ -94,9 +94,10 @@ describe('Общий ИИ-чат на дашборде', () => {
         expect(wrapper).toHaveClass('min-w-0')
         expect(wrapper.className).not.toMatch(/max-w-/)
 
-        // Тогда: панель занимает всю ширину колонки, сохраняет высоту и не ограничена max-width
+        // Тогда: панель занимает всю ширину колонки и целиком помещается в экран
+        // с учётом приветствия над сеткой (1.5rem + 2.25rem + 2rem + 1.5rem = 7.25rem)
         expect(panel).toHaveClass('w-full')
-        expect(panel).toHaveClass('lg:h-[calc(100svh-3rem)]')
+        expect(panel).toHaveClass('lg:h-[calc(100svh-7.25rem)]')
         expect(panel?.className).not.toMatch(/max-w-/)
 
         // Тогда: композер растягивается по ширине панели
