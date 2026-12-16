@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const { pathMock } = vi.hoisted(() => ({ pathMock: { current: '/dashboard' } }))
@@ -10,20 +10,46 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/actions/auth', () => ({ logoutAction: vi.fn() }))
 vi.mock('@/components/theme-toggle', () => ({
-    ThemeToggle: () => <button type="button" aria-label="Тема оформления" />,
+    ThemeToggle: ({ variant = 'icon' }: { variant?: 'icon' | 'row' }) =>
+        variant === 'row' ? (
+            <button type="button" aria-label="Тема" title="Тема">
+                Тема
+            </button>
+        ) : (
+            <button type="button" aria-label="Тема оформления" title="Тема оформления" />
+        ),
 }))
 vi.mock('next/image', () => ({
-    default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
+    default: ({ src, alt, className }: { src: string; alt: string; className?: string }) => (
+        <img src={src} alt={alt} className={className} />
+    ),
 }))
 
 import { AppShell } from './app-shell'
 import type { ChatNavItem } from './sidebar-nav'
 
-const USER = { name: 'Анна', avatarUrl: null as string | null }
+const USER = { name: 'Анна', email: 'anna@example.ru', avatarUrl: null as string | null }
 const CHATS: ChatNavItem[] = [
     { taskId: 't1', title: 'Математика' },
     { taskId: 't2', title: 'История' },
 ]
+
+/** Подменяет `matchMedia`: `true` — десктоп (`lg` и выше), `false` — мобильный. */
+function stubDesktop(isDesktop: boolean) {
+    vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockImplementation((query: string) => ({
+            matches: isDesktop,
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        }))
+    )
+}
 
 function renderShell(chats: ChatNavItem[] = CHATS, path = '/dashboard') {
     pathMock.current = path
@@ -34,11 +60,16 @@ function renderShell(chats: ChatNavItem[] = CHATS, path = '/dashboard') {
     )
 }
 
-/** Открывает мобильную шторку кнопкой-гамбургером. */
+/** Открывает мобильную шторку кнопкой-гамбургером (дожидаясь мобильной шапки). */
 async function openMobileMenu() {
-    fireEvent.click(screen.getByRole('button', { name: 'Открыть меню' }))
+    const hamburger = await screen.findByRole('button', { name: 'Открыть меню' })
+    fireEvent.click(hamburger)
     return screen.findByRole('dialog')
 }
+
+afterEach(() => {
+    vi.unstubAllGlobals()
+})
 
 describe('Боковая панель: развёрнутое состояние', () => {
     beforeEach(() => vi.clearAllMocks())
@@ -74,6 +105,18 @@ describe('Боковая панель: развёрнутое состояние
         const sidebar = screen.getByTestId('app-sidebar')
         expect(sidebar).toHaveClass('bg-sidebar')
         expect(sidebar).toHaveClass('text-sidebar-foreground')
+    })
+
+    it('должен оставаться на высоту вьюпорта при прокрутке длинной страницы', () => {
+        // Дано/Когда: панель развёрнута на десктопе
+        renderShell()
+
+        // Тогда: панель закреплена у верха вьюпорта и не растягивается по высоте страницы,
+        //         чтобы профиль и выход внизу были видны без прокрутки всей страницы
+        const sidebar = screen.getByTestId('app-sidebar')
+        expect(sidebar).toHaveClass('sticky')
+        expect(sidebar).toHaveClass('top-0')
+        expect(sidebar).toHaveClass('h-svh')
     })
 
     it('должен выделять заголовок «Чаты» и отделять список разделителем', () => {
@@ -126,6 +169,49 @@ describe('Боковая панель: развёрнутое состояние
         expect(screen.getByRole('link', { name: 'Магазин' })).toHaveAttribute('href', '/store')
         expect(screen.queryByRole('button', { name: 'Магазин' })).not.toBeInTheDocument()
     })
+
+    it('должен показывать логотип вверху сайдбара и не рендерить верхнюю шапку на десктопе', () => {
+        // Дано/Когда: оболочка отрисована на десктопной ширине
+        renderShell()
+
+        // Тогда: верхней шапки нет
+        expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+
+        // Тогда: в самом верху сайдбара логотип — ссылка на /dashboard
+        const sidebar = screen.getByTestId('app-sidebar')
+        const brand = sidebar.firstElementChild as HTMLElement
+        const logoLink = within(brand).getByRole('link', { name: 'Study-Buddy' })
+        expect(logoLink).toHaveAttribute('href', '/dashboard')
+        expect(within(logoLink).getByAltText('Study-Buddy')).toHaveAttribute(
+            'src',
+            '/study-buddy-logo.png'
+        )
+    })
+
+    it('должен показывать внизу сайдбара строку «Тема», профиль с email и кнопку выхода', () => {
+        // Дано/Когда: развёрнутый сайдбар на десктопе
+        renderShell()
+        const sidebar = screen.getByTestId('app-sidebar')
+
+        // Тогда: есть строка переключения темы с подписью «Тема»
+        const themeRow = within(sidebar).getByRole('button', { name: 'Тема' })
+
+        // Тогда: есть профиль-ссылка на /profile с именем и email
+        const profile = within(sidebar).getByRole('link', { name: 'Профиль: Анна' })
+        expect(profile).toHaveAttribute('href', '/profile')
+        expect(profile).toHaveAttribute('title', 'Профиль')
+        expect(within(sidebar).getByText('Анна')).toBeInTheDocument()
+        expect(within(sidebar).getByText('anna@example.ru')).toBeInTheDocument()
+
+        // Тогда: справа внизу кнопка выхода
+        const logout = within(sidebar).getByRole('button', { name: 'Выйти' })
+        expect(logout).toHaveAttribute('title', 'Выйти')
+
+        // Тогда: строка «Тема» расположена выше блока профиля
+        expect(
+            themeRow.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy()
+    })
 })
 
 describe('Боковая панель: свёрнутое состояние', () => {
@@ -147,6 +233,49 @@ describe('Боковая панель: свёрнутое состояние', (
         expect(screen.getByRole('link', { name: 'Календарь' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Чаты' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Развернуть панель' })).toBeInTheDocument()
+    })
+
+    it('должен показывать в свёрнутом виде только маскот без текста в пределах ширины w-16', () => {
+        // Дано: панель свёрнута
+        renderShell()
+        fireEvent.click(screen.getByRole('button', { name: 'Свернуть панель' }))
+        const sidebar = screen.getByTestId('app-sidebar')
+
+        // Тогда: ширина панели — w-16
+        expect(sidebar).toHaveClass('w-16')
+
+        // Тогда: вместо полного логотипа маскот-ссылка на /dashboard без текста
+        const brand = sidebar.firstElementChild as HTMLElement
+        const logoLink = within(brand).getByRole('link', { name: 'Study-Buddy' })
+        expect(logoLink).toHaveAttribute('href', '/dashboard')
+        const mascot = within(logoLink).getByAltText('Study-Buddy')
+        expect(mascot).toHaveAttribute('src', '/study-buddy-mascot.png')
+        expect(mascot).toHaveClass('h-7')
+        expect(mascot).toHaveClass('max-w-full')
+        expect(logoLink).toHaveTextContent('')
+    })
+
+    it('должен в свёрнутом виде оставлять внизу только иконки профиля, темы и выхода с подсказками', () => {
+        // Дано: панель свёрнута
+        renderShell()
+        fireEvent.click(screen.getByRole('button', { name: 'Свернуть панель' }))
+        const sidebar = screen.getByTestId('app-sidebar')
+
+        // Тогда: имя, email и подпись «Тема» скрыты
+        expect(within(sidebar).queryByText('Анна')).not.toBeInTheDocument()
+        expect(within(sidebar).queryByText('anna@example.ru')).not.toBeInTheDocument()
+        expect(within(sidebar).queryByRole('button', { name: 'Тема' })).not.toBeInTheDocument()
+
+        // Тогда: остаются доступные по имени и фокусу иконки с aria-label/title
+        const profile = within(sidebar).getByRole('link', { name: 'Профиль: Анна' })
+        expect(profile).toHaveAttribute('href', '/profile')
+        expect(profile).toHaveAttribute('title', 'Профиль')
+
+        const theme = within(sidebar).getByRole('button', { name: 'Тема оформления' })
+        expect(theme).toHaveAttribute('title', 'Тема оформления')
+
+        const logout = within(sidebar).getByRole('button', { name: 'Выйти' })
+        expect(logout).toHaveAttribute('title', 'Выйти')
     })
 
     it('должен разворачивать панель при нажатии на иконку «Чаты»', () => {
@@ -221,24 +350,52 @@ describe('Боковая панель: навигация и активное с
     })
 })
 
-describe('Оболочка: шапка и мобильный режим', () => {
-    beforeEach(() => vi.clearAllMocks())
+describe('Оболочка: мобильная шапка и шторка', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        stubDesktop(false)
+    })
 
-    it('должен прятать постоянную панель и показывать гамбургер на мобильном', () => {
-        // Дано/Когда: рендерится оболочка
+    it('должен прятать постоянную панель и показывать мобильную шапку с гамбургером', async () => {
+        // Дано/Когда: рендерится оболочка на мобильной ширине
         renderShell()
+        const header = await screen.findByRole('banner')
 
-        // Тогда: постоянная панель скрыта до lg, а кнопка-меню видна только до lg
+        // Тогда: постоянная панель скрыта до lg, а кнопка-меню видна в шапке
         const sidebar = screen.getByTestId('app-sidebar')
         expect(sidebar).toHaveClass('hidden')
         expect(sidebar).toHaveClass('lg:flex')
 
-        const hamburger = screen.getByRole('button', { name: 'Открыть меню' })
+        const hamburger = within(header).getByRole('button', { name: 'Открыть меню' })
         expect(hamburger).toHaveClass('lg:hidden')
 
         // Тогда: при закрытой панели контент на месте и модального окна нет
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
         expect(screen.getByText('контент')).toBeInTheDocument()
+    })
+
+    it('должен сохранять в мобильной шапке логотип, профиль, переключатель темы и выход', async () => {
+        // Дано/Когда: рендерится оболочка на мобильной ширине
+        renderShell()
+        const header = await screen.findByRole('banner')
+
+        // Тогда: логотип-ссылка ведёт на /dashboard
+        const logoLink = within(header).getByRole('link', { name: 'Study-Buddy' })
+        expect(logoLink).toHaveAttribute('href', '/dashboard')
+        expect(within(logoLink).getByAltText('Study-Buddy')).toHaveAttribute(
+            'src',
+            '/study-buddy-logo.png'
+        )
+
+        // Тогда: в шапке остаются профиль, тема и выход
+        expect(within(header).getByRole('link', { name: 'Профиль: Анна' })).toHaveAttribute(
+            'href',
+            '/profile'
+        )
+        expect(
+            within(header).getByRole('button', { name: 'Тема оформления' })
+        ).toBeInTheDocument()
+        expect(within(header).getByRole('button', { name: 'Выйти' })).toBeInTheDocument()
     })
 
     it('должен открывать выезжающую панель с затемнением и шириной около половины экрана', async () => {
@@ -270,9 +427,7 @@ describe('Оболочка: шапка и мобильный режим', () => 
         fireEvent.click(overlay)
 
         // Тогда: панель закрывается
-        await waitFor(() =>
-            expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-        )
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
     it('должен закрываться по клавише Esc', async () => {
@@ -285,9 +440,7 @@ describe('Оболочка: шапка и мобильный режим', () => 
         fireEvent.keyDown(document, { key: 'Escape' })
 
         // Тогда: панель закрывается
-        await waitFor(() =>
-            expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-        )
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
     it('должен закрываться и переходить к чату при выборе чата', async () => {
@@ -301,9 +454,7 @@ describe('Оболочка: шапка и мобильный режим', () => 
         fireEvent.click(chat)
 
         // Тогда: панель закрывается
-        await waitFor(() =>
-            expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-        )
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
     it('должен закрываться и переходить при выборе «Дашборд» или «Календарь»', async () => {
@@ -317,8 +468,6 @@ describe('Оболочка: шапка и мобильный режим', () => 
         fireEvent.click(calendar)
 
         // Тогда: панель закрывается
-        await waitFor(() =>
-            expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-        )
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 })

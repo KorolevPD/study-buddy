@@ -38,6 +38,7 @@ export function LogoutButton({ iconOnly = false }: LogoutButtonProps) {
         <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
             <AlertDialogTrigger
                 aria-label={iconOnly ? 'Выйти' : undefined}
+                title={iconOnly ? 'Выйти' : undefined}
                 disabled={isPending}
                 className={
                     iconOnly

@@ -150,7 +150,7 @@ export function AIChatPanel({
                     alt="Маскот Study-Buddy"
                     width={48}
                     height={48}
-                    className="size-12 shrink-0 rounded-xl object-cover"
+                    className="size-12 shrink-0 rounded-xl object-contain"
                 />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <h3 className="font-heading text-base font-semibold">ИИ-помощник</h3>

@@ -17,13 +17,16 @@ import { useIsLargeScreen } from '@/lib/use-media-query'
 
 import { SidebarNav, type ChatNavItem } from './sidebar-nav'
 
-/** Логотип Study-Buddy в шапке. */
+/** Логотип Study-Buddy с текстом (развёрнутый сайдбар и мобильная шапка). */
 const LOGO_SRC = '/study-buddy-logo.png'
+/** Маскот без текста (свёрнутый сайдбар). */
+const MASCOT_SRC = '/study-buddy-mascot.png'
 
 const linkFocusStyles = 'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
 export interface AppShellUser {
     name: string
+    email: string
     avatarUrl: string | null
 }
 
@@ -34,12 +37,102 @@ interface AppShellProps {
 }
 
 /**
- * Оболочка защищённых разделов: постоянная боковая панель навигации на десктопе,
- * выезжающая шторка на мобильном и компактная шапка.
+ * Верхняя зона сайдбара: логотип-ссылка на `/dashboard`.
+ * В свёрнутом виде остаётся только маскот без текста.
+ */
+function SidebarBrand({ collapsed }: { collapsed: boolean }) {
+    return (
+        <div
+            className={cn(
+                'flex h-14 shrink-0 items-center border-b border-sidebar-border',
+                collapsed ? 'justify-center px-2' : 'px-4'
+            )}
+        >
+            <Link
+                href="/dashboard"
+                aria-label="Study-Buddy"
+                title="Study-Buddy"
+                className={cn('flex items-center rounded-md', linkFocusStyles)}
+            >
+                {collapsed ? (
+                    <Image
+                        src={MASCOT_SRC}
+                        alt="Study-Buddy"
+                        width={28}
+                        height={23}
+                        priority
+                        className="h-7 w-auto max-w-full"
+                    />
+                ) : (
+                    <Image
+                        src={LOGO_SRC}
+                        alt="Study-Buddy"
+                        width={132}
+                        height={36}
+                        priority
+                        className="h-9 w-auto"
+                    />
+                )}
+            </Link>
+        </div>
+    )
+}
+
+/**
+ * Нижняя зона сайдбара: переключатель темы, профиль (аватар, имя, email)
+ * и выход. В свёрнутом виде подписи скрыты, остаются только иконки
+ * с `aria-label`/`title`.
+ */
+function SidebarAccount({ user, collapsed }: { user: AppShellUser; collapsed: boolean }) {
+    return (
+        <div
+            className={cn(
+                'flex shrink-0 flex-col gap-1 border-t border-sidebar-border p-2',
+                collapsed && 'items-center'
+            )}
+        >
+            <ThemeToggle variant={collapsed ? 'icon' : 'row'} />
+
+            <div
+                className={cn(
+                    'flex items-center gap-2',
+                    collapsed ? 'flex-col justify-center' : 'rounded-xl px-2 py-1.5'
+                )}
+            >
+                <Link
+                    href="/profile"
+                    aria-label={`Профиль: ${user.name}`}
+                    title="Профиль"
+                    className={cn(
+                        'shrink-0 rounded-full transition-opacity hover:opacity-80',
+                        linkFocusStyles
+                    )}
+                >
+                    <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
+                </Link>
+
+                {!collapsed ? (
+                    <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-sm font-medium">{user.name}</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                            {user.email}
+                        </span>
+                    </div>
+                ) : null}
+
+                <LogoutButton iconOnly />
+            </div>
+        </div>
+    )
+}
+
+/**
+ * Оболочка защищённых разделов: постоянная боковая панель навигации на десктопе
+ * и выезжающая шторка с компактной шапкой на мобильном.
  *
- * В шапке слева — логотип (и гамбургер на мобильном), справа — только действия
- * аккаунта: профиль, переключатель темы и выход. Навигация по страницам живёт
- * исключительно в боковой панели.
+ * На десктопе верхней шапки нет: логотип расположен вверху сайдбара, а
+ * переключатель темы, профиль и выход — в его нижней зоне. На мобильном
+ * остаётся прежняя шапка с гамбургером, логотипом и действиями аккаунта.
  */
 export function AppShell({ user, chats, children }: AppShellProps) {
     const pathname = usePathname() ?? '/dashboard'
@@ -61,18 +154,24 @@ export function AppShell({ user, chats, children }: AppShellProps) {
             <aside
                 data-testid="app-sidebar"
                 className={cn(
-                    'hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex',
+                    'sticky top-0 hidden h-svh shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex',
                     collapsed ? 'w-16' : 'w-64'
                 )}
             >
-                <SidebarNav
-                    chats={chats}
-                    activePath={pathname}
-                    collapsed={collapsed}
-                    collapsible
-                    onToggleCollapse={toggleCollapsed}
-                    onExpand={expandSidebar}
-                />
+                <SidebarBrand collapsed={collapsed} />
+
+                <div className="flex min-h-0 flex-1 flex-col">
+                    <SidebarNav
+                        chats={chats}
+                        activePath={pathname}
+                        collapsed={collapsed}
+                        collapsible
+                        onToggleCollapse={toggleCollapsed}
+                        onExpand={expandSidebar}
+                    />
+                </div>
+
+                <SidebarAccount user={user} collapsed={collapsed} />
             </aside>
 
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -83,59 +182,64 @@ export function AppShell({ user, chats, children }: AppShellProps) {
             </Sheet>
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="border-b">
-                    <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 p-4">
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                aria-label="Открыть меню"
-                                title="Открыть меню"
-                                onClick={() => setMobileOpen(true)}
-                                className={cn(
-                                    buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-                                    'lg:hidden'
-                                )}
-                            >
-                                <RiMenuLine aria-hidden="true" />
-                            </button>
-                            <Link
-                                href="/dashboard"
-                                aria-label="Study-Buddy"
-                                className={cn('flex items-center rounded-md', linkFocusStyles)}
-                            >
-                                <Image
-                                    src={LOGO_SRC}
-                                    alt="Study-Buddy"
-                                    width={132}
-                                    height={36}
-                                    priority
-                                    className="h-9 w-auto"
-                                />
-                            </Link>
-                        </div>
+                {!isDesktop ? (
+                    <header className="border-b">
+                        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 p-4">
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    aria-label="Открыть меню"
+                                    title="Открыть меню"
+                                    onClick={() => setMobileOpen(true)}
+                                    className={cn(
+                                        buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+                                        'lg:hidden'
+                                    )}
+                                >
+                                    <RiMenuLine aria-hidden="true" />
+                                </button>
+                                <Link
+                                    href="/dashboard"
+                                    aria-label="Study-Buddy"
+                                    className={cn(
+                                        'flex items-center rounded-md',
+                                        linkFocusStyles
+                                    )}
+                                >
+                                    <Image
+                                        src={LOGO_SRC}
+                                        alt="Study-Buddy"
+                                        width={132}
+                                        height={36}
+                                        priority
+                                        className="h-9 w-auto"
+                                    />
+                                </Link>
+                            </div>
 
-                        <div className="flex items-center gap-2 sm:gap-3">
-                            <Link
-                                href="/profile"
-                                aria-label={`Профиль: ${user.name}`}
-                                title="Профиль"
-                                className={cn(
-                                    'rounded-full transition-opacity hover:opacity-80',
-                                    linkFocusStyles
-                                )}
-                            >
-                                <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
-                            </Link>
-                            <ThemeToggle />
-                            <LogoutButton iconOnly />
+                            <div className="flex items-center gap-2 sm:gap-3">
+                                <Link
+                                    href="/profile"
+                                    aria-label={`Профиль: ${user.name}`}
+                                    title="Профиль"
+                                    className={cn(
+                                        'rounded-full transition-opacity hover:opacity-80',
+                                        linkFocusStyles
+                                    )}
+                                >
+                                    <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
+                                </Link>
+                                <ThemeToggle />
+                                <LogoutButton iconOnly />
+                            </div>
                         </div>
-                    </div>
-                </header>
+                    </header>
+                ) : null}
 
                 {/*
                  * Обычные страницы ограничены `max-w-5xl`. Дашборд с общим ИИ-чатом
                  * помечает контент атрибутом `data-dashboard-wide` и разворачивается
-                 * на 80% ширины колонки контента; шапка при этом не меняется.
+                 * на 80% ширины колонки контента; мобильная шапка при этом не меняется.
                  */}
                 <main className="mx-auto w-full max-w-5xl flex-1 p-6 has-[[data-dashboard-wide]]:max-w-none has-[[data-dashboard-wide]]:lg:w-4/5">
                     {children}

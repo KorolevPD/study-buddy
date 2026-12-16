@@ -18,8 +18,14 @@ const MASCOT_SRC = '/study-buddy-mascot.png'
 /** Декоративный аватар ассистента в истории сообщений. */
 function AssistantAvatar() {
     return (
-        <MessageAvatar aria-hidden="true">
-            <Image src={MASCOT_SRC} alt="" width={32} height={32} className="size-8 object-cover" />
+        <MessageAvatar aria-hidden="true" className="size-8 p-1">
+            <Image
+                src={MASCOT_SRC}
+                alt=""
+                width={24}
+                height={24}
+                className="size-full object-contain"
+            />
         </MessageAvatar>
     )
 }
