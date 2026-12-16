@@ -50,10 +50,31 @@ export function ChatMessage({ entry, isStreaming }: ChatMessageProps) {
                         {isUser ? (
                             <p className="whitespace-pre-wrap break-words">{entry.content}</p>
                         ) : (
-                            <MarkdownContent
-                                content={entry.content}
-                                isStreaming={isStreaming && entry.pending === true}
-                            />
+                            <>
+                                <MarkdownContent
+                                    content={entry.content}
+                                    isStreaming={isStreaming && entry.pending === true}
+                                />
+                                {entry.sources && entry.sources.length > 0 ? (
+                                    <div
+                                        data-testid="ai-chat-sources"
+                                        className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border/60 pt-2 text-xs text-muted-foreground"
+                                    >
+                                        <span>Источники:</span>
+                                        {entry.sources.map((source) => (
+                                            <a
+                                                key={source.documentId}
+                                                href={source.url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="font-medium text-primary underline underline-offset-4 break-words"
+                                            >
+                                                {source.title}
+                                            </a>
+                                        ))}
+                                    </div>
+                                ) : null}
+                            </>
                         )}
                     </BubbleContent>
                 </Bubble>

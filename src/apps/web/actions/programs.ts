@@ -8,6 +8,10 @@ import { mapWithConcurrency } from '@/lib/programs/concurrency'
 import { CatalogParseError, parseProgramsCatalog } from '@/lib/programs/parse-catalog'
 import { parseProgramDocuments } from '@/lib/programs/parse-documents'
 import {
+    indexProgramDocuments,
+    type ProgramIndexSummary,
+} from '@/lib/rag/indexing'
+import {
     URFU_CATALOG_URL,
     URFU_CATALOG_YEAR,
     programDocumentsUrl,
@@ -163,11 +167,13 @@ export async function downloadProgramDocumentsAction(programId: unknown): Promis
                     programId: program.id,
                     title: document.title,
                     sourcePath: document.sourcePath,
+                    year: program.year,
                     sizeBytes: bytes.byteLength,
                     data: bytes,
                 },
                 update: {
                     title: document.title,
+                    year: program.year,
                     sizeBytes: bytes.byteLength,
                     data: bytes,
                 },
@@ -177,9 +183,47 @@ export async function downloadProgramDocumentsAction(programId: unknown): Promis
         return { ok: false, formError: DOCUMENTS_DOWNLOAD_ERROR }
     }
 
+    // Автоматическая индексация всех сохранённых PDF программы (Issue #69):
+    // без отдельного ручного запуска. Неизменившиеся файлы пропускаются по хешу.
+    let indexSummary: ProgramIndexSummary | null = null
+    try {
+        indexSummary = await indexProgramDocuments(program.id)
+    } catch {
+        indexSummary = null
+    }
+
     revalidatePath('/admin/programs')
 
-    return { ok: true, message: `Скачано документов: ${documents.length}` }
+    return { ok: true, message: programDocumentsDownloadedMessage(documents.length, indexSummary) }
+}
+
+function programDocumentsDownloadedMessage(
+    documentsCount: number,
+    summary: ProgramIndexSummary | null
+): string {
+    const base = `Скачано документов: ${documentsCount}`
+    if (!summary) return `${base}. Индексация не выполнена.`
+
+    const parts: string[] = []
+    if (summary.indexed > 0) {
+        parts.push(`Проиндексировано: ${summary.indexed}`)
+    }
+    if (summary.empty > 0) {
+        parts.push(`без текстового слоя: ${summary.empty}`)
+    }
+    if (summary.failed > 0) {
+        const reason = summary.lastError ? ` (${summary.lastError})` : ''
+        parts.push(`ошибок индексации: ${summary.failed}${reason}`)
+    }
+
+    if (parts.length === 0) {
+        return summary.skipped > 0
+            ? `${base}. Индекс актуален.`
+            : `${base}. Индексация не выполнена.`
+    }
+
+    const details = parts.join(', ')
+    return `${base}. ${details[0]?.toUpperCase() ?? ''}${details.slice(1)}.`
 }
 
 /**

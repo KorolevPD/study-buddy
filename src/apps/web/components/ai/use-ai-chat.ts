@@ -95,6 +95,9 @@ export function useAIChat(options: UseAIChatOptions) {
                         id: message.id,
                         role: message.role,
                         content: message.content,
+                        ...(message.sources && message.sources.length > 0
+                            ? { sources: message.sources }
+                            : {}),
                     }))
                 )
             } catch (caught) {
@@ -218,6 +221,9 @@ export function useAIChat(options: UseAIChatOptions) {
                         updateAssistant((entry) => ({
                             ...entry,
                             pending: false,
+                            ...(done.sources && done.sources.length > 0
+                                ? { sources: done.sources }
+                                : {}),
                         }))
                         return
                     }

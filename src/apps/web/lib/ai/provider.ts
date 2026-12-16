@@ -1,17 +1,30 @@
 import { createGigaChatProvider } from './gigachat'
+import { createGigaChatEmbedder } from './gigachat-embeddings'
 import {
     AI_PROVIDER_NAMES,
     AIProviderConfigError,
     DEFAULT_AI_PROVIDER,
+    type AIEmbedder,
     type AIProvider,
     type AIProviderName,
 } from './provider-types'
 import { createRouterAIProvider } from './routerai'
+import { createRouterAIEmbedder } from './routerai-embeddings'
 
 export * from './provider-types'
 export * from './usage'
 export { createGigaChatProvider, type GigaChatConfig } from './gigachat'
+export {
+    createGigaChatEmbedder,
+    GIGACHAT_DEFAULT_EMBEDDINGS_MODEL,
+    type GigaChatEmbedderConfig,
+} from './gigachat-embeddings'
 export { createRouterAIProvider, type RouterAIConfig } from './routerai'
+export {
+    createRouterAIEmbedder,
+    ROUTERAI_DEFAULT_EMBEDDINGS_MODEL,
+    type RouterAIEmbedderConfig,
+} from './routerai-embeddings'
 
 /** Переменные окружения, от которых зависит выбор провайдера. */
 export type AIEnvironment = Record<string, string | undefined>
@@ -20,7 +33,10 @@ export type AIEnvironment = Record<string, string | undefined>
  * Разбирает `AI_PROVIDER`. Пустое значение трактуется как провайдер по умолчанию,
  * неизвестное — как ошибка конфигурации с перечнем допустимых значений.
  */
-export function parseAIProvider(value: string | undefined): AIProviderName {
+export function parseAIProvider(
+    value: string | undefined,
+    variableName = 'AI_PROVIDER'
+): AIProviderName {
     const normalized = (value ?? '').trim().toLowerCase()
     if (normalized.length === 0) return DEFAULT_AI_PROVIDER
 
@@ -29,8 +45,23 @@ export function parseAIProvider(value: string | undefined): AIProviderName {
     }
 
     throw new AIProviderConfigError(
-        `Неизвестный AI_PROVIDER: "${value}". Допустимые значения: ${AI_PROVIDER_NAMES.join(', ')}`
+        `Неизвестный ${variableName}: "${value}". Допустимые значения: ${AI_PROVIDER_NAMES.join(', ')}`
     )
+}
+
+/**
+ * Провайдер эмбеддингов RAG: `AI_EMBEDDINGS_PROVIDER`, а если он не задан —
+ * `AI_PROVIDER` (по умолчанию GigaChat). Позволяет использовать недорогие
+ * эмбеддинги RouterAI, даже если чат работает через GigaChat.
+ */
+export function resolveEmbeddingsProvider(
+    env: AIEnvironment = process.env
+): AIProviderName {
+    const explicit = env.AI_EMBEDDINGS_PROVIDER
+    if (explicit !== undefined && explicit.trim().length > 0) {
+        return parseAIProvider(explicit, 'AI_EMBEDDINGS_PROVIDER')
+    }
+    return parseAIProvider(env.AI_PROVIDER)
 }
 
 /**
@@ -68,4 +99,37 @@ export function resolveAIProvider(env: AIEnvironment = process.env): AIProvider 
  */
 export function getAIProvider(): AIProvider {
     return resolveAIProvider(process.env)
+}
+
+/**
+ * Эмбеддер для RAG (Issue #69): провайдер выбирается `AI_EMBEDDINGS_PROVIDER`
+ * (если не задан — `AI_PROVIDER`). Отсутствие ключей — ошибка конфигурации;
+ * вызывающий код RAG ловит её и работает без документов программы.
+ */
+export function resolveAIEmbedder(env: AIEnvironment = process.env): AIEmbedder {
+    const provider = resolveEmbeddingsProvider(env)
+
+    switch (provider) {
+        case 'gigachat':
+            return createGigaChatEmbedder({
+                clientId: env.GIGACHAT_CLIENT_ID,
+                clientSecret: env.GIGACHAT_CLIENT_SECRET,
+                authKey: env.GIGACHAT_AUTH_KEY,
+                scope: env.GIGACHAT_SCOPE,
+                model: env.GIGACHAT_EMBEDDINGS_MODEL,
+                baseUrl: env.GIGACHAT_BASE_URL,
+                oauthUrl: env.GIGACHAT_OAUTH_URL,
+            })
+        case 'routerai':
+            return createRouterAIEmbedder({
+                apiKey: env.ROUTERAI_API_KEY,
+                baseUrl: env.ROUTERAI_BASE_URL,
+                model: env.ROUTERAI_EMBEDDINGS_MODEL,
+            })
+    }
+}
+
+/** Эмбеддер для рантайма приложения из текущего `process.env`. */
+export function getAIEmbedder(): AIEmbedder {
+    return resolveAIEmbedder(process.env)
 }

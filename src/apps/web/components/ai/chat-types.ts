@@ -1,3 +1,7 @@
+import type { AIChatSource } from '@workspace/lib'
+
+export type { AIChatSource }
+
 /** Роль автора сообщения в UI-чате. */
 export type AIChatRole = 'user' | 'assistant'
 
@@ -13,6 +17,8 @@ export interface AIChatEntry {
     pending?: boolean
     /** Не удалось получить ответ; текст можно отправить повторно. */
     failed?: boolean
+    /** Источники ответа общего чата — документы программы (Issue #69). */
+    sources?: AIChatSource[]
 }
 
 /** Ответ `GET /api/ai/chat`: история чата в хронологическом порядке. */
@@ -27,6 +33,8 @@ export interface AIChatHistoryResponse {
         content: string
         tokensUsed: number
         createdAt: string
+        /** Источники ответа; есть только у ответов с RAG. */
+        sources?: AIChatSource[]
     }>
 }
 
@@ -49,6 +57,8 @@ export interface AIChatDoneEvent {
     tokensUsed: number
     dailyTokensUsed: number
     dailyTokenLimit: number
+    /** Документы программы, использованные для ответа (Issue #69). */
+    sources?: AIChatSource[]
 }
 
 export interface AIChatErrorEvent {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { prismaMock, authMock, revalidatePathMock } = vi.hoisted(() => ({
+const { prismaMock, authMock, revalidatePathMock, indexingMock } = vi.hoisted(() => ({
     prismaMock: {
         $transaction: vi.fn(),
         studyProgram: { upsert: vi.fn(), findUnique: vi.fn() },
@@ -9,11 +9,13 @@ const { prismaMock, authMock, revalidatePathMock } = vi.hoisted(() => ({
     },
     authMock: { getCurrentUser: vi.fn() },
     revalidatePathMock: vi.fn(),
+    indexingMock: { indexProgramDocuments: vi.fn() },
 }))
 
 vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }))
 vi.mock('@/lib/auth', () => authMock)
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }))
+vi.mock('@/lib/rag/indexing', () => indexingMock)
 
 import {
     downloadProgramDocumentsAction,
@@ -71,6 +73,14 @@ beforeEach(() => {
     prismaMock.$transaction.mockResolvedValue([])
     prismaMock.studyProgram.upsert.mockResolvedValue({})
     prismaMock.programDocument.upsert.mockResolvedValue({})
+    indexingMock.indexProgramDocuments.mockResolvedValue({
+        documents: 2,
+        indexed: 2,
+        empty: 0,
+        skipped: 0,
+        failed: 0,
+        chunks: 5,
+    })
 })
 
 afterEach(() => {
@@ -207,8 +217,11 @@ describe('Скачивание документов программы', () => {
         // Когда: админ скачивает документы
         const result = await downloadProgramDocumentsAction('p1')
 
-        // Тогда: сохранены два уникальных PDF с байтами и размером
-        expect(result).toEqual({ ok: true, message: 'Скачано документов: 2' })
+        // Тогда: сохранены два уникальных PDF с байтами, размером и годом программы
+        expect(result).toEqual({
+            ok: true,
+            message: 'Скачано документов: 2. Проиндексировано: 2.',
+        })
         expect(prismaMock.programDocument.upsert).toHaveBeenCalledTimes(2)
 
         const savedPaths = prismaMock.programDocument.upsert.mock.calls.map(
@@ -222,9 +235,86 @@ describe('Скачивание документов программы', () => {
             expect(call[0]).toHaveProperty('where.programId_sourcePath')
             expect(call[0].create.data).toBeInstanceOf(Buffer)
             expect(call[0].create.sizeBytes).toBe(16)
-            expect(call[0].update).toMatchObject({ sizeBytes: 16 })
+            expect(call[0].create.year).toBe(2026)
+            expect(call[0].update).toMatchObject({ sizeBytes: 16, year: 2026 })
             expect(call[0].update.data).toBeInstanceOf(Buffer)
         }
+    })
+
+    it('должен автоматически запускать индексацию PDF после скачивания', async () => {
+        // Дано: программа с документами
+        // Когда: админ скачивает документы
+        await downloadProgramDocumentsAction('p1')
+
+        // Тогда: индексация запускается автоматически для этой программы,
+        // без отдельного ручного действия
+        expect(indexingMock.indexProgramDocuments).toHaveBeenCalledTimes(1)
+        expect(indexingMock.indexProgramDocuments).toHaveBeenCalledWith('p1')
+    })
+
+    it('должен сообщать, если индекс уже актуален при повторном скачивании', async () => {
+        // Дано: PDF не изменились, все документы пропущены индексацией
+        indexingMock.indexProgramDocuments.mockResolvedValue({
+            documents: 2,
+            indexed: 0,
+            empty: 0,
+            skipped: 2,
+            failed: 0,
+            chunks: 0,
+        })
+
+        // Когда: админ скачивает документы повторно
+        const result = await downloadProgramDocumentsAction('p1')
+
+        // Тогда: сообщение говорит, что индекс актуален
+        expect(result).toEqual({
+            ok: true,
+            message: 'Скачано документов: 2. Индекс актуален.',
+        })
+    })
+
+    it('должен сообщать об ошибках индексации и их причине, не отменяя скачанные документы', async () => {
+        // Дано: эмбеддер не смог обработать часть документов
+        indexingMock.indexProgramDocuments.mockResolvedValue({
+            documents: 2,
+            indexed: 1,
+            empty: 0,
+            skipped: 0,
+            failed: 1,
+            chunks: 3,
+            lastError: 'GigaChat embeddings вернул 402: Payment Required',
+        })
+
+        // Когда: админ скачивает документы
+        const result = await downloadProgramDocumentsAction('p1')
+
+        // Тогда: скачивание успешно, но видно число ошибок индексации и причину
+        expect(result).toEqual({
+            ok: true,
+            message:
+                'Скачано документов: 2. Проиндексировано: 1, ошибок индексации: 1 (GigaChat embeddings вернул 402: Payment Required).',
+        })
+    })
+
+    it('должен отдельно сообщать о PDF без текстового слоя', async () => {
+        // Дано: два документа без текстового слоя (сканы), эмбеддинги не вызывались
+        indexingMock.indexProgramDocuments.mockResolvedValue({
+            documents: 2,
+            indexed: 0,
+            empty: 2,
+            skipped: 0,
+            failed: 0,
+            chunks: 0,
+        })
+
+        // Когда: админ скачивает документы
+        const result = await downloadProgramDocumentsAction('p1')
+
+        // Тогда: они не выдаются за проиндексированные
+        expect(result).toEqual({
+            ok: true,
+            message: 'Скачано документов: 2. Без текстового слоя: 2.',
+        })
     })
 
     it('должен перезаписывать документы при повторном скачивании без удвоения', async () => {

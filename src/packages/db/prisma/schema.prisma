@@ -79,19 +79,45 @@ model StudyProgram {
 // Документ программы: PDF, скачанный со страницы документов УрФУ и сохранённый в БД.
 // Уникальность — по паре «программа + путь источника»: повторное скачивание перезаписывает запись.
 // `data` = null у записей, созданных до Issue #56: такие файлы нужно скачать заново.
+// `year` — год программы, с которой скачан документ (для RAG, Issue #69).
+// `indexHash`/`indexedAt` — хеш PDF и время последней успешной индексации: нужны,
+// чтобы повторное скачивание не переиндексировало неизменившиеся файлы.
 model ProgramDocument {
   id          String       @id @default(cuid())
   programId   String
   program     StudyProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
   title       String
   sourcePath  String
+  year        Int?
   sizeBytes   Int?
   data        Bytes?
+  indexHash   String?
+  indexedAt   DateTime?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
+  chunks      ProgramDocumentChunk[]
+
   @@unique([programId, sourcePath])
   @@index([programId])
+  @@index([programId, year])
+}
+
+// Фрагмент текста PDF документа программы с векторным представлением (Issue #69).
+// Вектор хранится в PostgreSQL (`double precision[]`), поиск по косинусной
+// близости выполняется в приложении для фрагментов одной программы и года:
+// отдельное векторное хранилище и Redis не используются (см. AGENTS.md).
+model ProgramDocumentChunk {
+  id         String          @id @default(cuid())
+  documentId String
+  document   ProgramDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkIndex Int
+  content    String
+  embedding  Float[]
+  createdAt  DateTime        @default(now())
+
+  @@unique([documentId, chunkIndex])
+  @@index([documentId])
 }
 
 model Task {
@@ -188,6 +214,8 @@ model AIMessage {
   content           String
   tokensUsed        Int           @default(0)
   isSolutionRequest Boolean       @default(false)
+  // Источники ответа общего чата (Issue #69): массив `{ documentId, title, url }`.
+  sources           Json?
   createdAt         DateTime      @default(now())
 
   @@index([chatId, createdAt])

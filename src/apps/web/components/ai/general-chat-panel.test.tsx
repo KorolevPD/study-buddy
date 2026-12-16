@@ -176,6 +176,71 @@ describe('Панель общего ИИ-чата', () => {
         expect(screen.queryByRole('link')).not.toBeInTheDocument()
     })
 
+    it('должен показывать ссылки на источники из истории общего чата', async () => {
+        // Дано: в истории есть ответ с источником — документом программы
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValueOnce(
+                jsonResponse({
+                    taskId: null,
+                    chatId: 'g1',
+                    messages: [
+                        {
+                            id: 'a1',
+                            role: 'assistant',
+                            content: 'Экзамен проходит в июне.',
+                            tokensUsed: 5,
+                            sources: [
+                                {
+                                    documentId: 'doc-1',
+                                    title: 'Учебный план',
+                                    url: '/api/program-documents/doc-1',
+                                },
+                            ],
+                            createdAt: '2026-12-05T09:00:00.000Z',
+                        },
+                    ],
+                })
+            )
+        )
+
+        // Когда: панель отрисована
+        renderPanel()
+
+        // Тогда: ссылка ведёт на PDF документа и открывается в новой вкладке
+        const link = await screen.findByRole('link', { name: 'Учебный план' })
+        expect(link).toHaveAttribute('href', '/api/program-documents/doc-1')
+        expect(link).toHaveAttribute('target', '_blank')
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    })
+
+    it('должен показывать источники, пришедшие в событии done потока', async () => {
+        // Дано: поток завершается событием done с источником
+        const frames = [
+            'event: meta\ndata: {"chatId":"g1","taskId":null,"userMessageId":"u-server","dailyTokenLimit":100000,"dailyTokensUsed":0,"limitResetAt":"2026-12-06T00:00:00.000Z"}\n\n',
+            'event: delta\ndata: {"delta":"Экзамен в июне."}\n\n',
+            'event: done\ndata: {"chatId":"g1","assistantMessageId":"a-server","tokensUsed":5,"dailyTokensUsed":5,"dailyTokenLimit":100000,"sources":[{"documentId":"doc-1","title":"Учебный план","url":"/api/program-documents/doc-1"}]}\n\n',
+        ].join('')
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(jsonResponse({ taskId: null, chatId: null, messages: [] }))
+            .mockResolvedValueOnce(sseResponse(frames))
+        vi.stubGlobal('fetch', fetchMock)
+
+        // Когда: пользователь задаёт вопрос
+        renderPanel()
+        await screen.findByText('Пока нет сообщений')
+        fireEvent.change(screen.getByLabelText('Сообщение ИИ-помощнику'), {
+            target: { value: 'Когда экзамен?' },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
+
+        // Тогда: после завершения потока видна ссылка на использованный документ
+        expect(await screen.findByText('Экзамен в июне.')).toBeInTheDocument()
+        const link = await screen.findByRole('link', { name: 'Учебный план' })
+        expect(link).toHaveAttribute('href', '/api/program-documents/doc-1')
+    })
+
     it('должен санитизировать HTML и скрипты в ответе ИИ', async () => {
         // Дано: в ответе модели есть markdown и опасный HTML
         const payload = '# План\n\n<script>window.__xss = true</script><img src="x" onerror="window.__xss = true">'

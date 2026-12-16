@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveAIProvider } from './provider'
+import { resolveAIEmbedder, resolveAIProvider } from './provider'
 
 // Живые проверки провайдеров с реальными ключами. Если ключей нет — тесты
 // пропускаются, поэтому CI без секретов остаётся зелёным. Запуск только этих
@@ -65,6 +65,28 @@ describeRouterAI('RouterAI: живой тестовый запрос', () => {
             expect(result.text.trim().length).toBeGreaterThan(0)
             expect(result.tokensUsed).toBeGreaterThan(0)
             expect(result.provider).toBe('routerai')
+        },
+        30_000
+    )
+
+    it(
+        'должен строить эмбеддинги RouterAI для RAG без вывода ключей',
+        async () => {
+            // Дано: валидный ключ RouterAI в окружении
+            const embedder = resolveAIEmbedder({
+                ...process.env,
+                AI_EMBEDDINGS_PROVIDER: 'routerai',
+            })
+
+            // Когда: получаем вектор для короткого текста
+            const [vector] = await embedder.embed(['Проверка эмбеддингов для RAG'])
+
+            // Тогда: вектор непустой, в лог не попадают ключи
+            console.info('[RouterAI embeddings] тестовый запрос выполнен', {
+                model: embedder.model,
+                dimensions: vector?.length ?? 0,
+            })
+            expect(vector?.length ?? 0).toBeGreaterThan(0)
         },
         30_000
     )

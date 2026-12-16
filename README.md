@@ -69,8 +69,9 @@
 Скопируйте `.env.example` в `.env` (или в `src/apps/web/.env.local`) и задайте:
 
 - `AI_PROVIDER` — `gigachat` (по умолчанию) или `routerai`;
-- `GIGACHAT_CLIENT_ID`, `GIGACHAT_CLIENT_SECRET` (или `GIGACHAT_AUTH_KEY`), `GIGACHAT_SCOPE`, `GIGACHAT_MODEL`, `GIGACHAT_BASE_URL`, `GIGACHAT_OAUTH_URL`;
-- `ROUTERAI_API_KEY`, `ROUTERAI_MODEL`, `ROUTERAI_BASE_URL`;
+- `AI_EMBEDDINGS_PROVIDER` — провайдер эмбеддингов для RAG: `gigachat` или `routerai` (если не задан — как `AI_PROVIDER`; для чата через GigaChat с эмбеддингами RouterAI задайте `routerai`);
+- `GIGACHAT_CLIENT_ID`, `GIGACHAT_CLIENT_SECRET` (или `GIGACHAT_AUTH_KEY`), `GIGACHAT_SCOPE`, `GIGACHAT_MODEL`, `GIGACHAT_EMBEDDINGS_MODEL`, `GIGACHAT_BASE_URL`, `GIGACHAT_OAUTH_URL`;
+- `ROUTERAI_API_KEY`, `ROUTERAI_MODEL`, `ROUTERAI_EMBEDDINGS_MODEL` (по умолчанию `baai/bge-m3`), `ROUTERAI_BASE_URL`;
 - `AI_DAILY_TOKEN_LIMIT` — дневной лимит токенов на пользователя, сутки считаются по UTC;
 - `AI_RATE_LIMIT_PER_MINUTE` — максимум запросов к чату в минуту на пользователя;
 - `AI_CHAT_HISTORY_LIMIT` — сколько последних сообщений отправлять провайдеру;

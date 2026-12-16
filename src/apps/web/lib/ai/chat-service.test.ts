@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { prismaMock, rateLimitMock } = vi.hoisted(() => ({
+const { prismaMock, rateLimitMock, ragMock } = vi.hoisted(() => ({
     prismaMock: {
         task: {
             findFirst: vi.fn(),
@@ -28,10 +28,14 @@ const { prismaMock, rateLimitMock } = vi.hoisted(() => ({
     rateLimitMock: {
         checkRateLimit: vi.fn(),
     },
+    ragMock: {
+        getProgramRagContext: vi.fn(),
+    },
 }))
 
 vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }))
 vi.mock('./rate-limit', () => rateLimitMock)
+vi.mock('@/lib/rag/program-rag', () => ragMock)
 
 import { AIProviderRequestError, type AIProvider } from './provider-types'
 import {
@@ -95,6 +99,11 @@ function createProvider(text = 'Ответ ассистента') {
 beforeEach(() => {
     vi.clearAllMocks()
     rateLimitMock.checkRateLimit.mockResolvedValue(allowedRateLimit())
+    ragMock.getProgramRagContext.mockResolvedValue({
+        status: 'no_program',
+        chunks: [],
+        sources: [],
+    })
     prismaMock.task.findFirst.mockResolvedValue(TASK)
     prismaMock.aIChat.findFirst.mockResolvedValue(CHAT)
     prismaMock.aIChat.create.mockResolvedValue(CHAT)
@@ -565,6 +574,7 @@ describe('getChatHistory', () => {
                 role: true,
                 content: true,
                 tokensUsed: true,
+                sources: true,
                 createdAt: true,
             },
         })
@@ -613,14 +623,16 @@ describe('getChatHistory', () => {
 describe('общий чат без задачи', () => {
     const GENERAL_INPUT = { scope: 'general' as const, message: 'Как готовиться к зачёту?' }
 
-    it('должен строить промпт общего чата без контекста задачи и без заявлений о RAG', () => {
-        // Дано/Когда: строится системный промпт общего чата
+    it('должен строить промпт общего чата без контекста задачи и с правилами RAG', () => {
+        // Дано/Когда: строится системный промпт общего чата без документов программы
         const prompt = buildGeneralSystemPrompt()
 
-        // Тогда: промпт описывает чат без задачи, признаёт отсутствие RAG и просит markdown
+        // Тогда: промпт описывает чат без задачи, требует пояснить недоступность
+        // документов и отвечать без опоры на них, но не запрещает упоминать программу
         expect(prompt).toContain('не привязан к конкретной задаче')
-        expect(prompt).toContain('RAG ещё не подключён')
+        expect(prompt).toMatch(/документы программы недоступны/i)
         expect(prompt).toContain('Markdown')
+        expect(prompt).not.toContain('RAG ещё не подключён')
         expect(prompt).not.toContain('Контекст текущей задачи')
         expect(prompt).not.toContain('Дедлайн')
     })
@@ -727,6 +739,174 @@ describe('общий чат без задачи', () => {
         expect(history).toEqual({ taskId: null, chatId: null, messages: [] })
         expect(prismaMock.aIChat.create).not.toHaveBeenCalled()
         expect(prismaMock.aIMessage.findMany).not.toHaveBeenCalled()
+    })
+
+    it('должен подмешивать RAG-контекст документов программы в общий чат и сохранять источники', async () => {
+        // Дано: в индексе программы студента найден релевантный фрагмент
+        const sources = [
+            {
+                documentId: 'doc-1',
+                title: 'Учебный план',
+                url: '/api/program-documents/doc-1',
+            },
+        ]
+        ragMock.getProgramRagContext.mockResolvedValue({
+            status: 'ready',
+            programName: 'Информатика и вычислительная техника',
+            programYear: 2026,
+            chunks: [
+                {
+                    documentId: 'doc-1',
+                    title: 'Учебный план',
+                    url: '/api/program-documents/doc-1',
+                    content: 'Экзамен по математике проходит в июне.',
+                    score: 0.9,
+                },
+            ],
+            sources,
+        })
+        const { provider: chatProvider } = createProvider('Экзамен в июне [1].')
+
+        // Когда: студент задаёт вопрос в общем чате
+        const prepared = await prepareChat({
+            userId: 'u1',
+            input: GENERAL_INPUT,
+            now: NOW,
+        })
+        const reply = await generateAssistantReply({
+            prepared,
+            provider: chatProvider,
+        })
+
+        // Тогда: RAG искался по вопросу пользователя и программе пользователя
+        expect(ragMock.getProgramRagContext).toHaveBeenCalledWith({
+            userId: 'u1',
+            query: GENERAL_INPUT.message,
+        })
+        // Тогда: фрагмент документа передан в системный промпт как данные
+        const systemPrompt = prepared.providerMessages[0]?.content ?? ''
+        expect(systemPrompt).toContain('<program_documents>')
+        expect(systemPrompt).toContain('Экзамен по математике проходит в июне.')
+        // Тогда: источники возвращены в prepared и сохранены у ответа ассистента
+        expect(prepared.sources).toEqual(sources)
+        expect(reply.sources).toEqual(sources)
+        expect(prismaMock.aIMessage.create).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    role: 'ASSISTANT',
+                    sources,
+                }),
+            })
+        )
+    })
+
+    it('должен отвечать в общем чате без RAG и с пояснением, если документы недоступны', async () => {
+        // Дано: студент без выбранной программы
+        ragMock.getProgramRagContext.mockResolvedValue({
+            status: 'no_program',
+            chunks: [],
+            sources: [],
+        })
+
+        // Когда: он задаёт вопрос в общем чате
+        const prepared = await prepareChat({
+            userId: 'u1',
+            input: GENERAL_INPUT,
+            now: NOW,
+        })
+
+        // Тогда: промпт требует явно пояснить недоступность документов, источников нет
+        expect(prepared.providerMessages[0]?.content).toContain(
+            'Документы образовательной программы недоступны'
+        )
+        expect(prepared.providerMessages[0]?.content).toContain(
+            'обязательно явно поясни это в ответе'
+        )
+        expect(prepared.providerMessages[0]?.content).not.toContain(
+            '<program_documents>'
+        )
+        expect(prepared.sources).toEqual([])
+    })
+
+    it('должен отвечать в общем чате без RAG, если поиск по индексу упал', async () => {
+        // Дано: RAG неожиданно упал с ошибкой БД
+        ragMock.getProgramRagContext.mockRejectedValue(new Error('db is down'))
+
+        // Когда: студент задаёт вопрос в общем чате
+        const prepared = await prepareChat({
+            userId: 'u1',
+            input: GENERAL_INPUT,
+            now: NOW,
+        })
+
+        // Тогда: чат не ломается, промпт требует пояснить недоступность документов
+        expect(prepared.providerMessages[0]?.content).toContain(
+            'Документы образовательной программы недоступны'
+        )
+        expect(prepared.sources).toEqual([])
+    })
+
+    it('должен применять RAG только в общем чате и не менять чат по задаче', async () => {
+        // Дано: задача и общий чат
+        // Когда: готовится чат по задаче
+        const prepared = await prepareChat({ userId: 'u1', input: INPUT, now: NOW })
+        const ragSources = [
+            {
+                documentId: 'doc-1',
+                title: 'Учебный план',
+                url: '/api/program-documents/doc-1',
+            },
+        ]
+        ragMock.getProgramRagContext.mockResolvedValue({
+            status: 'ready',
+            chunks: [],
+            sources: ragSources,
+        })
+
+        // Тогда: RAG не вызывается, промпт — прежний промпт задачи без документов
+        expect(ragMock.getProgramRagContext).not.toHaveBeenCalled()
+        expect(prepared.providerMessages[0]?.content).toBe(buildSystemPrompt(TASK))
+        expect(prepared.providerMessages[0]?.content).not.toContain(
+            '<program_documents>'
+        )
+        expect(prepared.sources).toEqual([])
+    })
+
+    it('должен отдавать источники из истории общего чата и отбрасывать внешние ссылки', async () => {
+        // Дано: в сохранённом ответе есть корректный и подозрительный источники
+        prismaMock.aIMessage.findMany.mockResolvedValue([
+            {
+                id: 'm1',
+                role: 'ASSISTANT',
+                content: 'Ответ по учебному плану',
+                tokensUsed: 10,
+                sources: [
+                    {
+                        documentId: 'doc-1',
+                        title: 'Учебный план',
+                        url: '/api/program-documents/doc-1',
+                    },
+                    {
+                        documentId: 'doc-2',
+                        title: 'Внешний',
+                        url: 'https://evil.example/phish.pdf',
+                    },
+                ],
+                createdAt: new Date('2026-12-05T09:00:01.000Z'),
+            },
+        ])
+
+        // Когда: панель запрашивает историю общего чата
+        const history = await getChatHistory({ userId: 'u1', scope: 'general' })
+
+        // Тогда: корректный источник отдан, внешний отброшен
+        expect(history.messages[0]?.sources).toEqual([
+            {
+                documentId: 'doc-1',
+                title: 'Учебный план',
+                url: '/api/program-documents/doc-1',
+            },
+        ])
     })
 })
 
