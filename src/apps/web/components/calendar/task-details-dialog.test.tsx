@@ -119,7 +119,7 @@ describe('Карточка задачи и панель «Помощь ИИ»', 
         openAiPanel()
 
         const mascot = screen.getByRole('img', { name: 'Маскот Study-Buddy' })
-        expect(mascot).toHaveAttribute('src', '/study-buddy-mascot.jpg')
+        expect(mascot).toHaveAttribute('src', '/study-buddy-mascot.png')
         expect(screen.getByText(/Я помогу разобраться в задании/)).toBeInTheDocument()
         expect(screen.getByLabelText('Сообщение ИИ-помощнику')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Отправить сообщение' })).toBeInTheDocument()

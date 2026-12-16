@@ -32,7 +32,7 @@ import { isDescriptionEmpty } from './chat-types'
 
 export const AI_CHAT_PANEL_ID = 'task-ai-panel'
 
-const MASCOT_SRC = '/study-buddy-mascot.jpg'
+const MASCOT_SRC = '/study-buddy-mascot.png'
 
 interface AIChatPanelProps {
     taskId: string

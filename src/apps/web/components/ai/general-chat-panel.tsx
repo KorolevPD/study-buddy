@@ -23,7 +23,7 @@ import { useAIChat } from './use-ai-chat'
 /** Идентификатор области сообщений общего чата. */
 export const GENERAL_AI_CHAT_LOG_ID = 'general-ai-chat-log'
 
-const MASCOT_SRC = '/study-buddy-mascot.jpg'
+const MASCOT_SRC = '/study-buddy-mascot.png'
 
 interface GeneralAIChatPanelProps {
     /**

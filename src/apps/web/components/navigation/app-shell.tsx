@@ -18,7 +18,7 @@ import { useIsLargeScreen } from '@/lib/use-media-query'
 import { SidebarNav, type ChatNavItem } from './sidebar-nav'
 
 /** Логотип Study-Buddy в шапке. */
-const LOGO_SRC = '/study-buddy-logo.jpg'
+const LOGO_SRC = '/study-buddy-logo.png'
 
 const linkFocusStyles = 'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
 

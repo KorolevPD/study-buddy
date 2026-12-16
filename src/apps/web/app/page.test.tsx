@@ -56,7 +56,7 @@ describe('Единая страница авторизации /', () => {
         ).toBeInTheDocument()
         expect(screen.getByAltText('Маскот Study-Buddy')).toHaveAttribute(
             'src',
-            '/study-buddy-mascot.jpg'
+            '/study-buddy-mascot.png'
         )
     })
 

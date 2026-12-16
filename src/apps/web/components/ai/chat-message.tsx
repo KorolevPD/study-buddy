@@ -13,7 +13,7 @@ import { cn } from '@workspace/ui/lib/utils'
 import { MarkdownContent } from './markdown'
 import type { AIChatEntry } from './chat-types'
 
-const MASCOT_SRC = '/study-buddy-mascot.jpg'
+const MASCOT_SRC = '/study-buddy-mascot.png'
 
 /** Декоративный аватар ассистента в истории сообщений. */
 function AssistantAvatar() {

@@ -54,7 +54,7 @@ export default async function Page({ searchParams }: HomePageProps) {
                             className="absolute inset-0 -z-10 rounded-[2.5rem] bg-primary/20 blur-3xl"
                         />
                         <Image
-                            src="/study-buddy-mascot.jpg"
+                            src="/study-buddy-mascot.png"
                             alt="Маскот Study-Buddy"
                             width={320}
                             height={320}

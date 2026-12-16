@@ -54,7 +54,7 @@ describe('Layout защищённых страниц', () => {
 
         // Тогда: слева логотип-картинка, а не текст «Study-Buddy»
         const logo = screen.getByAltText('Study-Buddy')
-        expect(logo).toHaveAttribute('src', '/study-buddy-logo.jpg')
+        expect(logo).toHaveAttribute('src', '/study-buddy-logo.png')
         expect(screen.getByRole('link', { name: 'Study-Buddy' })).toHaveAttribute(
             'href',
             '/dashboard'
