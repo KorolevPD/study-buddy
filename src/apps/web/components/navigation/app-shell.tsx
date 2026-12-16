@@ -154,7 +154,7 @@ export function AppShell({ user, chats, children }: AppShellProps) {
             <aside
                 data-testid="app-sidebar"
                 className={cn(
-                    'hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex',
+                    'sticky top-0 hidden h-svh shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex',
                     collapsed ? 'w-16' : 'w-64'
                 )}
             >

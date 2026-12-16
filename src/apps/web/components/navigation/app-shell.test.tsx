@@ -107,6 +107,18 @@ describe('Боковая панель: развёрнутое состояние
         expect(sidebar).toHaveClass('text-sidebar-foreground')
     })
 
+    it('должен оставаться на высоту вьюпорта при прокрутке длинной страницы', () => {
+        // Дано/Когда: панель развёрнута на десктопе
+        renderShell()
+
+        // Тогда: панель закреплена у верха вьюпорта и не растягивается по высоте страницы,
+        //         чтобы профиль и выход внизу были видны без прокрутки всей страницы
+        const sidebar = screen.getByTestId('app-sidebar')
+        expect(sidebar).toHaveClass('sticky')
+        expect(sidebar).toHaveClass('top-0')
+        expect(sidebar).toHaveClass('h-svh')
+    })
+
     it('должен выделять заголовок «Чаты» и отделять список разделителем', () => {
         // Дано/Когда: панель развёрнута
         renderShell()
