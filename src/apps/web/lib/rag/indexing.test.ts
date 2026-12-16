@@ -49,6 +49,7 @@ function documentRow(id: string, data: Uint8Array, indexHash: string | null = nu
 
 beforeEach(() => {
     vi.clearAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     prismaMock.programDocument.findUnique.mockResolvedValue(null)
     prismaMock.programDocument.update.mockResolvedValue({})
     prismaMock.programDocumentChunk.deleteMany.mockResolvedValue({ count: 0 })
@@ -74,6 +75,7 @@ describe('Автоматическая индексация документов
         expect(summary).toEqual({
             documents: 1,
             indexed: 1,
+            empty: 0,
             skipped: 0,
             failed: 0,
             chunks: 1,
@@ -118,6 +120,7 @@ describe('Автоматическая индексация документов
         expect(summary).toEqual({
             documents: 1,
             indexed: 0,
+            empty: 0,
             skipped: 1,
             failed: 0,
             chunks: 0,
@@ -160,7 +163,7 @@ describe('Автоматическая индексация документов
         })
     })
 
-    it('должен помечать PDF без текстового слоя проиндексированным без фрагментов', async () => {
+    it('должен считать PDF без текстового слоя отдельным статусом empty, не вызывая эмбеддер', async () => {
         // Дано: PDF без текста (как скан без OCR)
         const emptyPdf = buildTextPdf([])
         prismaMock.programDocument.findMany.mockResolvedValue([{ id: 'd1' }])
@@ -172,10 +175,11 @@ describe('Автоматическая индексация документов
         // Когда: запускается индексация
         const summary = await indexProgramDocuments('p1', { embedder, now: () => NOW })
 
-        // Тогда: документ не ломает индексацию, фрагментов и вызовов эмбеддера нет
+        // Тогда: документ не ломает индексацию, но не выдаётся за проиндексированный
         expect(summary).toEqual({
             documents: 1,
-            indexed: 1,
+            indexed: 0,
+            empty: 1,
             skipped: 0,
             failed: 0,
             chunks: 0,
@@ -206,13 +210,15 @@ describe('Автоматическая индексация документов
             now: () => NOW,
         })
 
-        // Тогда: старые фрагменты удалены, новые не записаны, индекс помечен неготовым
+        // Тогда: старые фрагменты удалены, новые не записаны, индекс помечен неготовым и передана причина
         expect(summary).toEqual({
             documents: 1,
             indexed: 0,
+            empty: 0,
             skipped: 0,
             failed: 1,
             chunks: 0,
+            lastError: 'provider is down',
         })
         expect(prismaMock.programDocumentChunk.deleteMany).toHaveBeenCalledWith({
             where: { documentId: 'd1' },
@@ -237,6 +243,8 @@ describe('Автоматическая индексация документов
         // Тогда: индекс не готов, но скачивание не падает
         expect(summary.failed).toBe(1)
         expect(summary.indexed).toBe(0)
+        expect(summary.empty).toBe(0)
+        expect(summary.lastError).toBe('Эмбеддер недоступен: не заданы ключи GigaChat')
         expect(prismaMock.programDocumentChunk.createMany).not.toHaveBeenCalled()
         expect(prismaMock.programDocument.update).toHaveBeenCalledWith({
             where: { id: 'd1' },
@@ -257,6 +265,7 @@ describe('Автоматическая индексация документов
         expect(summary).toEqual({
             documents: 0,
             indexed: 0,
+            empty: 0,
             skipped: 0,
             failed: 0,
             chunks: 0,

@@ -76,6 +76,7 @@ beforeEach(() => {
     indexingMock.indexProgramDocuments.mockResolvedValue({
         documents: 2,
         indexed: 2,
+        empty: 0,
         skipped: 0,
         failed: 0,
         chunks: 5,
@@ -256,6 +257,7 @@ describe('Скачивание документов программы', () => {
         indexingMock.indexProgramDocuments.mockResolvedValue({
             documents: 2,
             indexed: 0,
+            empty: 0,
             skipped: 2,
             failed: 0,
             chunks: 0,
@@ -271,23 +273,47 @@ describe('Скачивание документов программы', () => {
         })
     })
 
-    it('должен сообщать об ошибках индексации, не отменяя скачанные документы', async () => {
+    it('должен сообщать об ошибках индексации и их причине, не отменяя скачанные документы', async () => {
         // Дано: эмбеддер не смог обработать часть документов
         indexingMock.indexProgramDocuments.mockResolvedValue({
             documents: 2,
             indexed: 1,
+            empty: 0,
             skipped: 0,
             failed: 1,
             chunks: 3,
+            lastError: 'GigaChat embeddings вернул 402: Payment Required',
         })
 
         // Когда: админ скачивает документы
         const result = await downloadProgramDocumentsAction('p1')
 
-        // Тогда: скачивание успешно, но видно число ошибок индексации
+        // Тогда: скачивание успешно, но видно число ошибок индексации и причину
         expect(result).toEqual({
             ok: true,
-            message: 'Скачано документов: 2. Проиндексировано: 1, ошибок индексации: 1.',
+            message:
+                'Скачано документов: 2. Проиндексировано: 1, ошибок индексации: 1 (GigaChat embeddings вернул 402: Payment Required).',
+        })
+    })
+
+    it('должен отдельно сообщать о PDF без текстового слоя', async () => {
+        // Дано: два документа без текстового слоя (сканы), эмбеддинги не вызывались
+        indexingMock.indexProgramDocuments.mockResolvedValue({
+            documents: 2,
+            indexed: 0,
+            empty: 2,
+            skipped: 0,
+            failed: 0,
+            chunks: 0,
+        })
+
+        // Когда: админ скачивает документы
+        const result = await downloadProgramDocumentsAction('p1')
+
+        // Тогда: они не выдаются за проиндексированные
+        expect(result).toEqual({
+            ok: true,
+            message: 'Скачано документов: 2. Без текстового слоя: 2.',
         })
     })
 

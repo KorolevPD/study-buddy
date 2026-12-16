@@ -203,13 +203,27 @@ function programDocumentsDownloadedMessage(
 ): string {
     const base = `Скачано документов: ${documentsCount}`
     if (!summary) return `${base}. Индексация не выполнена.`
+
+    const parts: string[] = []
+    if (summary.indexed > 0) {
+        parts.push(`Проиндексировано: ${summary.indexed}`)
+    }
+    if (summary.empty > 0) {
+        parts.push(`без текстового слоя: ${summary.empty}`)
+    }
     if (summary.failed > 0) {
-        return `${base}. Проиндексировано: ${summary.indexed}, ошибок индексации: ${summary.failed}.`
+        const reason = summary.lastError ? ` (${summary.lastError})` : ''
+        parts.push(`ошибок индексации: ${summary.failed}${reason}`)
     }
-    if (summary.indexed === 0 && summary.skipped > 0) {
-        return `${base}. Индекс актуален.`
+
+    if (parts.length === 0) {
+        return summary.skipped > 0
+            ? `${base}. Индекс актуален.`
+            : `${base}. Индексация не выполнена.`
     }
-    return `${base}. Проиндексировано: ${summary.indexed}.`
+
+    const details = parts.join(', ')
+    return `${base}. ${details[0]?.toUpperCase() ?? ''}${details.slice(1)}.`
 }
 
 /**

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { PROGRAM_RAG_EMBEDDINGS_BATCH_SIZE } from '@workspace/lib'
 import { prisma } from '@/lib/prisma'
+import { sanitizeProviderError } from '@/lib/ai/http'
 import { getAIEmbedder } from '@/lib/ai/provider'
 import type { AIEmbedder } from '@/lib/ai/provider-types'
 import { mapWithConcurrency } from '@/lib/programs/concurrency'
@@ -10,17 +11,23 @@ import { extractPdfText } from './pdf'
 /** Сколько PDF индексируем параллельно: эмбеддинги — сетевые запросы. */
 const INDEXING_CONCURRENCY = 2
 
+const EMBEDDER_UNAVAILABLE_MESSAGE = 'Эмбеддер недоступен: не заданы ключи GigaChat'
+
 export interface ProgramIndexSummary {
     /** Сколько PDF с файлом есть у программы. */
     documents: number
-    /** Документы, проиндексированные в этом запуске. */
+    /** Документы, текст которых разбит на фрагменты и попал в индекс. */
     indexed: number
+    /** Документы без текстового слоя (сканы/пустые): OCR не выполняется. */
+    empty: number
     /** Документы, не изменившиеся с прошлой индексации. */
     skipped: number
     /** Документы, для которых эмбеддинги получить не удалось. */
     failed: number
     /** Сколько фрагментов записано в индекс. */
     chunks: number
+    /** Причина первой ошибки индексации (без секретов), если `failed > 0`. */
+    lastError?: string
 }
 
 export interface IndexProgramOptions {
@@ -34,11 +41,19 @@ export interface IndexProgramOptions {
 
 type DocumentIndexOutcome =
     | { status: 'indexed'; chunks: number }
-    | { status: 'skipped'; chunks: number }
-    | { status: 'failed'; chunks: number }
+    | { status: 'empty' }
+    | { status: 'skipped' }
+    | { status: 'failed'; error: string }
 
 function sha256(data: Uint8Array): string {
     return createHash('sha256').update(data).digest('hex')
+}
+
+/** Безопасное описание ошибки для сводки и логов: без секретов и длины. */
+function describeIndexError(error: unknown): string {
+    const raw = error instanceof Error ? error.message : String(error ?? '')
+    const sanitized = sanitizeProviderError(raw)
+    return sanitized.length > 0 ? sanitized : 'неизвестная ошибка'
 }
 
 async function embedChunks(embedder: AIEmbedder, chunks: readonly string[]): Promise<number[][]> {
@@ -63,26 +78,29 @@ async function embedChunks(embedder: AIEmbedder, chunks: readonly string[]): Pro
  * Идемпотентность — по sha-256 байтов PDF: неизменившийся документ с готовым
  * индексом пропускается, у изменившегося старые фрагменты удаляются до
  * вставки новых, поэтому дублей и устаревших версий в RAG не остаётся.
+ * PDF без текстового слоя помечаются обработанными, но считаются отдельно
+ * (`empty`), чтобы не выглядеть успешно проиндексированными.
  */
 async function indexDocument(params: {
     documentId: string
     embedder: AIEmbedder | null
+    embedderError: string | null
     now: () => Date
 }): Promise<DocumentIndexOutcome> {
-    const { documentId, embedder, now } = params
+    const { documentId, embedder, embedderError, now } = params
 
     const document = await prisma.programDocument.findUnique({
         where: { id: documentId },
         select: { id: true, data: true, indexHash: true, indexedAt: true },
     })
 
-    if (!document?.data) return { status: 'skipped', chunks: 0 }
+    if (!document?.data) return { status: 'skipped' }
 
     const bytes = new Uint8Array(document.data)
     const hash = sha256(bytes)
 
     if (document.indexHash === hash && document.indexedAt !== null) {
-        return { status: 'skipped', chunks: 0 }
+        return { status: 'skipped' }
     }
 
     // Файл новый или изменился: устаревшие фрагменты сразу убираем, чтобы RAG
@@ -103,7 +121,7 @@ async function indexDocument(params: {
             where: { id: documentId },
             data: { indexHash: hash, indexedAt: now() },
         })
-        return { status: 'indexed', chunks: 0 }
+        return { status: 'empty' }
     }
 
     if (!embedder) {
@@ -111,7 +129,10 @@ async function indexDocument(params: {
             where: { id: documentId },
             data: { indexHash: null, indexedAt: null },
         })
-        return { status: 'failed', chunks: 0 }
+        return {
+            status: 'failed',
+            error: embedderError ?? EMBEDDER_UNAVAILABLE_MESSAGE,
+        }
     }
 
     try {
@@ -131,12 +152,12 @@ async function indexDocument(params: {
         })
 
         return { status: 'indexed', chunks: chunks.length }
-    } catch {
+    } catch (error) {
         await prisma.programDocument.update({
             where: { id: documentId },
             data: { indexHash: null, indexedAt: null },
         })
-        return { status: 'failed', chunks: 0 }
+        return { status: 'failed', error: describeIndexError(error) }
     }
 }
 
@@ -145,7 +166,8 @@ async function indexDocument(params: {
  * Вызывается из Server Action скачивания документов в админке.
  *
  * Ошибка конфигурации эмбеддера или отдельного запроса не роняет скачивание:
- * документы уже сохранены, счётчик `failed` сообщает о неготовом индексе.
+ * документы уже сохранены, счётчики `failed`/`lastError` сообщают о неготовом
+ * индексе и причине (например, HTTP 402 от GigaChat embeddings).
  */
 export async function indexProgramDocuments(
     programId: string,
@@ -159,6 +181,7 @@ export async function indexProgramDocuments(
     const summary: ProgramIndexSummary = {
         documents: documents.length,
         indexed: 0,
+        empty: 0,
         skipped: 0,
         failed: 0,
         chunks: 0,
@@ -168,26 +191,54 @@ export async function indexProgramDocuments(
 
     const now = options.now ?? (() => new Date())
     let embedder: AIEmbedder | null
+    let embedderError: string | null = null
 
     if (options.embedder !== undefined) {
         embedder = options.embedder
     } else {
         try {
             embedder = getAIEmbedder()
-        } catch {
+        } catch (error) {
             embedder = null
+            embedderError = describeIndexError(error)
         }
     }
 
     const outcomes = await mapWithConcurrency(
         documents,
         INDEXING_CONCURRENCY,
-        (document) => indexDocument({ documentId: document.id, embedder, now })
+        (document) =>
+            indexDocument({
+                documentId: document.id,
+                embedder,
+                embedderError,
+                now,
+            })
     )
 
     for (const outcome of outcomes) {
-        summary[outcome.status] += 1
-        summary.chunks += outcome.chunks
+        switch (outcome.status) {
+            case 'indexed':
+                summary.indexed += 1
+                summary.chunks += outcome.chunks
+                break
+            case 'empty':
+                summary.empty += 1
+                break
+            case 'skipped':
+                summary.skipped += 1
+                break
+            case 'failed':
+                summary.failed += 1
+                if (!summary.lastError) summary.lastError = outcome.error
+                break
+        }
+    }
+
+    if (summary.failed > 0) {
+        console.error(
+            `[rag] Индексация программы ${programId}: не проиндексировано документов ${summary.failed} из ${summary.documents}: ${summary.lastError ?? 'неизвестная ошибка'}`
+        )
     }
 
     return summary
