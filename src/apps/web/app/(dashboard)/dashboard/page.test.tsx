@@ -154,13 +154,34 @@ describe('Страница /dashboard', () => {
         await renderPage([])
 
         // Тогда: сетка задаёт колонки в пропорции 3:2 (60% / 40%)
-        const grid = document.querySelector<HTMLElement>('[data-dashboard-wide] > div.grid')
+        const grid = document.querySelector<HTMLElement>('[data-dashboard-wide] div.grid')
         expect(grid).not.toBeNull()
         expect(grid).toHaveClass('lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')
 
         // Тогда: у колонки чата нет фиксированного минимума или максимума ширины
         expect(grid?.className).not.toContain('minmax(20rem,24rem)')
         expect(grid?.className).not.toMatch(/minmax\(\d+(?:\.\d+)?rem,\s*\d/)
+    })
+
+    it('должен выравнивать верх колонки чата с блоком карточек статистики', async () => {
+        // Дано/Когда: открывается /dashboard на десктопе
+        await renderPage([])
+
+        // Тогда: приветствие идёт над сеткой, а не внутри левой колонки
+        const heading = screen.getByRole('heading', { name: 'Привет, Анна!' })
+        const chat = screen.getByTestId('dashboard-ai-chat')
+        const grid = chat.parentElement as HTMLElement
+        expect(grid).toHaveClass('grid')
+        expect(grid).toHaveClass('lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')
+        expect(grid.contains(heading)).toBe(false)
+
+        // Тогда: карточки статистики — первая ячейка левой колонки той же сетки,
+        // поэтому её верх и верх колонки чата начинаются на одной линии
+        const statsGrid = screen.getByText('Всего задач').closest('.grid') as HTMLElement
+        const leftColumn = statsGrid.parentElement as HTMLElement
+        expect(leftColumn.parentElement).toBe(grid)
+        expect(leftColumn.firstElementChild).toBe(statsGrid)
+        expect(chat.previousElementSibling).toBe(leftColumn)
     })
 
     it('должен помечать контент расширенным и ставить чат ИИ после блоков дашборда', async () => {
