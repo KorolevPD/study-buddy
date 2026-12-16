@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { authMock, prismaMock, rateLimitMock, providerMock } = vi.hoisted(() => ({
+const { authMock, prismaMock, rateLimitMock, providerMock, ragMock } = vi.hoisted(() => ({
     authMock: {
         getCurrentUser: vi.fn(),
     },
@@ -31,12 +31,16 @@ const { authMock, prismaMock, rateLimitMock, providerMock } = vi.hoisted(() => (
     providerMock: {
         getAIProvider: vi.fn(),
     },
+    ragMock: {
+        getProgramRagContext: vi.fn(),
+    },
 }))
 
 vi.mock('@/lib/auth', () => authMock)
 vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }))
 vi.mock('@/lib/ai/rate-limit', () => rateLimitMock)
 vi.mock('@/lib/ai/provider', () => providerMock)
+vi.mock('@/lib/rag/program-rag', () => ragMock)
 
 import { AIProviderRequestError, type AIProvider } from '@/lib/ai/provider-types'
 import { GET, POST } from './route'
@@ -95,6 +99,11 @@ function getRequest(query: string): Request {
 beforeEach(() => {
     vi.clearAllMocks()
     provider = createProvider().provider
+    ragMock.getProgramRagContext.mockResolvedValue({
+        status: 'no_program',
+        chunks: [],
+        sources: [],
+    })
     authMock.getCurrentUser.mockResolvedValue(USER)
     providerMock.getAIProvider.mockReturnValue(provider)
     rateLimitMock.checkRateLimit.mockResolvedValue({
@@ -505,6 +514,56 @@ describe('POST /api/ai/chat: общий чат без задачи', () => {
         expect(request.messages[0]?.role).toBe('system')
         expect(request.messages[0]?.content).toContain('общем чате')
         expect(request.messages[0]?.content).not.toContain('Контекст текущей задачи')
+    })
+
+    it('должен отдавать источники RAG в событии done и сохранять их у ответа', async () => {
+        // Дано: по вопросу найдены фрагменты документа программы
+        const sources = [
+            {
+                documentId: 'doc-1',
+                title: 'Учебный план',
+                url: '/api/program-documents/doc-1',
+            },
+        ]
+        ragMock.getProgramRagContext.mockResolvedValue({
+            status: 'ready',
+            programName: 'Информатика',
+            programYear: 2026,
+            chunks: [
+                {
+                    documentId: 'doc-1',
+                    title: 'Учебный план',
+                    url: '/api/program-documents/doc-1',
+                    content: 'Экзамен проходит в июне.',
+                    score: 0.9,
+                },
+            ],
+            sources,
+        })
+
+        // Когда: студент задаёт вопрос в общем чате
+        const response = await POST(
+            postRequest({ scope: 'general', message: 'Когда экзамен?' })
+        )
+        const text = await response.text()
+
+        // Тогда: событие done содержит ссылки на источники
+        expect(response.status).toBe(200)
+        expect(text).toContain('event: done')
+        const doneFrame = text
+            .split('\n\n')
+            .find((frame) => frame.startsWith('event: done'))
+        const doneData = JSON.parse(
+            doneFrame?.split('data: ')[1] ?? '{}'
+        ) as { sources?: unknown }
+        expect(doneData.sources).toEqual(sources)
+
+        // Тогда: источники сохранены у сообщения ассистента в БД
+        expect(prismaMock.aIMessage.create).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({ role: 'ASSISTANT', sources }),
+            })
+        )
     })
 
     it('должен требовать taskId для режима задачи и запрещать taskId для общего чата', async () => {

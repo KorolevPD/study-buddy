@@ -100,6 +100,17 @@ export interface AIProvider {
     chat(request: AIChatRequest): Promise<AIChatResult>
 }
 
+/**
+ * Интерфейс эмбеддингов для RAG (Issue #69). Отдельный от `AIProvider`, потому
+ * что векторный поиск использует GigaChat независимо от выбранного чат-провайдера.
+ */
+export interface AIEmbedder {
+    readonly name: AIProviderName
+    readonly model: string
+    /** Возвращает векторы в порядке переданных текстов. */
+    embed(texts: readonly string[], options?: { signal?: AbortSignal }): Promise<number[][]>
+}
+
 /** Ошибка конфигурации: неизвестный провайдер, отсутствие ключей, битый URL. */
 export class AIProviderConfigError extends Error {
     constructor(message: string) {

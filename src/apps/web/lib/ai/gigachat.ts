@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import {
     AIProviderConfigError,
     AIProviderRequestError,
@@ -12,6 +11,13 @@ import {
     type AIProvider,
 } from './provider-types'
 import {
+    GIGACHAT_DEFAULT_BASE_URL,
+    GIGACHAT_DEFAULT_OAUTH_URL,
+    GIGACHAT_DEFAULT_SCOPE,
+    createGigaChatConnection,
+    type GigaChatAuthConfig,
+} from './gigachat-auth'
+import {
     extractOpenAICompatiblePayload,
     performFetch,
     readErrorBody,
@@ -20,71 +26,18 @@ import {
 } from './http'
 import { resolveTokenUsage } from './usage'
 
-/** Целевой адрес GigaChat API с миграцией 2026 года. */
-export const GIGACHAT_DEFAULT_BASE_URL = 'https://api.giga.chat'
-/** OAuth-эндпоинт GigaChat (токен живёт 30 минут). */
-export const GIGACHAT_DEFAULT_OAUTH_URL = 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth'
-export const GIGACHAT_DEFAULT_SCOPE = 'GIGACHAT_API_PERS'
-export const GIGACHAT_DEFAULT_MODEL = 'GigaChat'
-/** Токен обновляем чуть раньше срока, чтобы не ловить 401 на границе. */
-const TOKEN_EXPIRY_SAFETY_MS = 60_000
+export {
+    GIGACHAT_DEFAULT_BASE_URL,
+    GIGACHAT_DEFAULT_OAUTH_URL,
+    GIGACHAT_DEFAULT_SCOPE,
+} from './gigachat-auth'
 
-export interface GigaChatConfig {
-    /** Client ID из личного кабинета GigaChat API. */
-    clientId?: string
-    /** Client Secret из личного кабинета GigaChat API. */
-    clientSecret?: string
-    /** Готовый Base64-ключ авторизации; приоритетнее пары clientId/clientSecret. */
-    authKey?: string
-    /** Scope OAuth: GIGACHAT_API_PERS, GIGACHAT_API_B2B или GIGACHAT_API_CORP. */
-    scope?: string
+export const GIGACHAT_DEFAULT_MODEL = 'GigaChat'
+
+export interface GigaChatConfig extends GigaChatAuthConfig {
     model?: string
-    baseUrl?: string
-    oauthUrl?: string
     temperature?: number
     maxTokens?: number
-    /** Подмена fetch в тестах. */
-    fetchImpl?: typeof fetch
-    /** Текущее время в миллисекундах; подмена в тестах кеша токена. */
-    now?: () => number
-}
-
-interface CachedAccessToken {
-    accessToken: string
-    expiresAtMs: number
-}
-
-function normalizeUrl(value: string, name: string): string {
-    try {
-        const url = new URL(value)
-        if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-            throw new Error('unsupported protocol')
-        }
-        return url.toString().replace(/\/$/, '')
-    } catch {
-        throw new AIProviderConfigError(`${name} должен быть корректным URL`)
-    }
-}
-
-function buildAuthKey(config: GigaChatConfig): string {
-    if (config.authKey && config.authKey.trim().length > 0) {
-        return config.authKey.trim()
-    }
-
-    const clientId = config.clientId?.trim()
-    const clientSecret = config.clientSecret?.trim()
-    if (!clientId || !clientSecret) {
-        throw new AIProviderConfigError(
-            'Для GigaChat задайте GIGACHAT_CLIENT_ID и GIGACHAT_CLIENT_SECRET (или GIGACHAT_AUTH_KEY)'
-        )
-    }
-
-    return Buffer.from(`${clientId}:${clientSecret}`, 'utf8').toString('base64')
-}
-
-interface GigaChatTokenResponse {
-    access_token?: unknown
-    expires_at?: unknown
 }
 
 /**
@@ -95,79 +48,8 @@ interface GigaChatTokenResponse {
  * `NODE_EXTRA_CA_CERTS=/path/to/russian_trusted_root_ca.pem`.
  */
 export function createGigaChatProvider(config: GigaChatConfig = {}): AIProvider {
-    const authKey = buildAuthKey(config)
-    const scope = (config.scope?.trim() || GIGACHAT_DEFAULT_SCOPE)
-    const model = (config.model?.trim() || GIGACHAT_DEFAULT_MODEL)
-    const baseUrl = normalizeUrl(
-        config.baseUrl?.trim() || GIGACHAT_DEFAULT_BASE_URL,
-        'GIGACHAT_BASE_URL'
-    )
-    const oauthUrl = normalizeUrl(
-        config.oauthUrl?.trim() || GIGACHAT_DEFAULT_OAUTH_URL,
-        'GIGACHAT_OAUTH_URL'
-    )
-    const fetchImpl = config.fetchImpl ?? fetch
-    const now = config.now ?? Date.now
-    const secrets = [authKey, config.clientSecret ?? '']
-
-    let cachedToken: CachedAccessToken | undefined
-
-    async function requestAccessToken(): Promise<CachedAccessToken> {
-        const response = await performFetch(
-            fetchImpl,
-            oauthUrl,
-            {
-                method: 'POST',
-                headers: {
-                    Authorization: `Basic ${authKey}`,
-                    RqUID: randomUUID(),
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    Accept: 'application/json',
-                },
-                body: new URLSearchParams({ scope }).toString(),
-            },
-            'gigachat',
-            secrets
-        )
-
-        if (!response.ok) {
-            const body = await readErrorBody(response, secrets)
-            throw new AIProviderRequestError(
-                `GigaChat OAuth вернул ${response.status}${body ? `: ${body}` : ''}`,
-                { provider: 'gigachat', status: response.status }
-            )
-        }
-
-        const payload = (await readJson(response, 'gigachat')) as GigaChatTokenResponse
-        const accessToken = payload.access_token
-        const expiresAt = payload.expires_at
-
-        if (typeof accessToken !== 'string' || accessToken.length === 0) {
-            throw new AIProviderRequestError('GigaChat OAuth не вернул access_token', {
-                provider: 'gigachat',
-            })
-        }
-        if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt) || expiresAt <= 0) {
-            throw new AIProviderRequestError('GigaChat OAuth не вернул expires_at', {
-                provider: 'gigachat',
-            })
-        }
-
-        return { accessToken, expiresAtMs: expiresAt * 1000 }
-    }
-
-    async function getAccessToken(forceRefresh = false): Promise<string> {
-        if (
-            !forceRefresh &&
-            cachedToken &&
-            cachedToken.expiresAtMs - TOKEN_EXPIRY_SAFETY_MS > now()
-        ) {
-            return cachedToken.accessToken
-        }
-
-        cachedToken = await requestAccessToken()
-        return cachedToken.accessToken
-    }
+    const { baseUrl, fetchImpl, secrets, getAccessToken } = createGigaChatConnection(config)
+    const model = config.model?.trim() || GIGACHAT_DEFAULT_MODEL
 
     async function sendChat(request: AIChatRequest, accessToken: string): Promise<Response> {
         const body: Record<string, unknown> = {
@@ -193,7 +75,7 @@ export function createGigaChatProvider(config: GigaChatConfig = {}): AIProvider 
                 signal: request.signal,
             },
             'gigachat',
-            secrets
+            [...secrets, accessToken]
         )
     }
 
@@ -221,7 +103,7 @@ export function createGigaChatProvider(config: GigaChatConfig = {}): AIProvider 
             }
 
             if (!response.ok) {
-                const body = await readErrorBody(response, secrets)
+                const body = await readErrorBody(response, [...secrets, accessToken])
                 throw new AIProviderRequestError(
                     `GigaChat вернул ${response.status}${body ? `: ${body}` : ''}`,
                     { provider: 'gigachat', status: response.status }

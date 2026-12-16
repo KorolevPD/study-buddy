@@ -134,3 +134,13 @@ export const aiChatHistoryQuerySchema = z
  */
 export type AIChatRequestInput = z.input<typeof aiChatRequestSchema>
 export type AIChatHistoryQuery = z.infer<typeof aiChatHistoryQuerySchema>
+
+/**
+ * Источник ответа общего чата (Issue #69): документ образовательной программы,
+ * фрагменты которого использовались для ответа. `url` ведёт на PDF в БД.
+ */
+export interface AIChatSource {
+    documentId: string
+    title: string
+    url: string
+}

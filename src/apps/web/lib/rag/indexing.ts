@@ -1,0 +1,194 @@
+import { createHash } from 'node:crypto'
+import { PROGRAM_RAG_EMBEDDINGS_BATCH_SIZE } from '@workspace/lib'
+import { prisma } from '@/lib/prisma'
+import { getAIEmbedder } from '@/lib/ai/provider'
+import type { AIEmbedder } from '@/lib/ai/provider-types'
+import { mapWithConcurrency } from '@/lib/programs/concurrency'
+import { splitIntoChunks } from './chunk'
+import { extractPdfText } from './pdf'
+
+/** Сколько PDF индексируем параллельно: эмбеддинги — сетевые запросы. */
+const INDEXING_CONCURRENCY = 2
+
+export interface ProgramIndexSummary {
+    /** Сколько PDF с файлом есть у программы. */
+    documents: number
+    /** Документы, проиндексированные в этом запуске. */
+    indexed: number
+    /** Документы, не изменившиеся с прошлой индексации. */
+    skipped: number
+    /** Документы, для которых эмбеддинги получить не удалось. */
+    failed: number
+    /** Сколько фрагментов записано в индекс. */
+    chunks: number
+}
+
+export interface IndexProgramOptions {
+    /**
+     * Эмбеддер для тестов. `null` — эмбеддер недоступен (нет ключей):
+     * текст документов индексом не наполняется, устаревшие фрагменты удаляются.
+     */
+    embedder?: AIEmbedder | null
+    now?: () => Date
+}
+
+type DocumentIndexOutcome =
+    | { status: 'indexed'; chunks: number }
+    | { status: 'skipped'; chunks: number }
+    | { status: 'failed'; chunks: number }
+
+function sha256(data: Uint8Array): string {
+    return createHash('sha256').update(data).digest('hex')
+}
+
+async function embedChunks(embedder: AIEmbedder, chunks: readonly string[]): Promise<number[][]> {
+    const vectors: number[][] = []
+
+    for (let offset = 0; offset < chunks.length; offset += PROGRAM_RAG_EMBEDDINGS_BATCH_SIZE) {
+        const batch = chunks.slice(offset, offset + PROGRAM_RAG_EMBEDDINGS_BATCH_SIZE)
+        const batchVectors = await embedder.embed(batch)
+        if (batchVectors.length !== batch.length) {
+            throw new Error('Эмбеддер вернул неверное число векторов')
+        }
+        vectors.push(...batchVectors)
+    }
+
+    return vectors
+}
+
+/**
+ * Индексирует один документ: извлекает текст PDF, режет на фрагменты,
+ * получает векторы и заменяет фрагменты документа целиком.
+ *
+ * Идемпотентность — по sha-256 байтов PDF: неизменившийся документ с готовым
+ * индексом пропускается, у изменившегося старые фрагменты удаляются до
+ * вставки новых, поэтому дублей и устаревших версий в RAG не остаётся.
+ */
+async function indexDocument(params: {
+    documentId: string
+    embedder: AIEmbedder | null
+    now: () => Date
+}): Promise<DocumentIndexOutcome> {
+    const { documentId, embedder, now } = params
+
+    const document = await prisma.programDocument.findUnique({
+        where: { id: documentId },
+        select: { id: true, data: true, indexHash: true, indexedAt: true },
+    })
+
+    if (!document?.data) return { status: 'skipped', chunks: 0 }
+
+    const bytes = new Uint8Array(document.data)
+    const hash = sha256(bytes)
+
+    if (document.indexHash === hash && document.indexedAt !== null) {
+        return { status: 'skipped', chunks: 0 }
+    }
+
+    // Файл новый или изменился: устаревшие фрагменты сразу убираем, чтобы RAG
+    // не опирался на прежнюю версию документа даже при сбое эмбеддингов.
+    await prisma.programDocumentChunk.deleteMany({ where: { documentId } })
+
+    let chunks: string[] = []
+    try {
+        chunks = splitIntoChunks(await extractPdfText(bytes))
+    } catch {
+        // Повреждённый PDF или файл без пригодного текста: индекс пустой,
+        // повторно индексировать до изменения файла не нужно (OCR вне объёма).
+        chunks = []
+    }
+
+    if (chunks.length === 0) {
+        await prisma.programDocument.update({
+            where: { id: documentId },
+            data: { indexHash: hash, indexedAt: now() },
+        })
+        return { status: 'indexed', chunks: 0 }
+    }
+
+    if (!embedder) {
+        await prisma.programDocument.update({
+            where: { id: documentId },
+            data: { indexHash: null, indexedAt: null },
+        })
+        return { status: 'failed', chunks: 0 }
+    }
+
+    try {
+        const embeddings = await embedChunks(embedder, chunks)
+
+        await prisma.programDocumentChunk.createMany({
+            data: chunks.map((content, chunkIndex) => ({
+                documentId,
+                chunkIndex,
+                content,
+                embedding: embeddings[chunkIndex] ?? [],
+            })),
+        })
+        await prisma.programDocument.update({
+            where: { id: documentId },
+            data: { indexHash: hash, indexedAt: now() },
+        })
+
+        return { status: 'indexed', chunks: chunks.length }
+    } catch {
+        await prisma.programDocument.update({
+            where: { id: documentId },
+            data: { indexHash: null, indexedAt: null },
+        })
+        return { status: 'failed', chunks: 0 }
+    }
+}
+
+/**
+ * Автоматически индексирует все сохранённые PDF программы (Issue #69).
+ * Вызывается из Server Action скачивания документов в админке.
+ *
+ * Ошибка конфигурации эмбеддера или отдельного запроса не роняет скачивание:
+ * документы уже сохранены, счётчик `failed` сообщает о неготовом индексе.
+ */
+export async function indexProgramDocuments(
+    programId: string,
+    options: IndexProgramOptions = {}
+): Promise<ProgramIndexSummary> {
+    const documents = await prisma.programDocument.findMany({
+        where: { programId },
+        select: { id: true },
+    })
+
+    const summary: ProgramIndexSummary = {
+        documents: documents.length,
+        indexed: 0,
+        skipped: 0,
+        failed: 0,
+        chunks: 0,
+    }
+
+    if (documents.length === 0) return summary
+
+    const now = options.now ?? (() => new Date())
+    let embedder: AIEmbedder | null
+
+    if (options.embedder !== undefined) {
+        embedder = options.embedder
+    } else {
+        try {
+            embedder = getAIEmbedder()
+        } catch {
+            embedder = null
+        }
+    }
+
+    const outcomes = await mapWithConcurrency(
+        documents,
+        INDEXING_CONCURRENCY,
+        (document) => indexDocument({ documentId: document.id, embedder, now })
+    )
+
+    for (const outcome of outcomes) {
+        summary[outcome.status] += 1
+        summary.chunks += outcome.chunks
+    }
+
+    return summary
+}

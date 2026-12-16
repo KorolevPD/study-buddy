@@ -1,8 +1,10 @@
 import { createGigaChatProvider } from './gigachat'
+import { createGigaChatEmbedder } from './gigachat-embeddings'
 import {
     AI_PROVIDER_NAMES,
     AIProviderConfigError,
     DEFAULT_AI_PROVIDER,
+    type AIEmbedder,
     type AIProvider,
     type AIProviderName,
 } from './provider-types'
@@ -11,6 +13,11 @@ import { createRouterAIProvider } from './routerai'
 export * from './provider-types'
 export * from './usage'
 export { createGigaChatProvider, type GigaChatConfig } from './gigachat'
+export {
+    createGigaChatEmbedder,
+    GIGACHAT_DEFAULT_EMBEDDINGS_MODEL,
+    type GigaChatEmbedderConfig,
+} from './gigachat-embeddings'
 export { createRouterAIProvider, type RouterAIConfig } from './routerai'
 
 /** Переменные окружения, от которых зависит выбор провайдера. */
@@ -68,4 +75,27 @@ export function resolveAIProvider(env: AIEnvironment = process.env): AIProvider 
  */
 export function getAIProvider(): AIProvider {
     return resolveAIProvider(process.env)
+}
+
+/**
+ * Эмбеддер для RAG (Issue #69) — всегда GigaChat: чат-провайдер может быть
+ * другим, но векторный индекс строится моделью эмбеддингов GigaChat.
+ * Отсутствие ключей — ошибка конфигурации; вызывающий код RAG ловит её и
+ * работает без документов программы.
+ */
+export function resolveAIEmbedder(env: AIEnvironment = process.env): AIEmbedder {
+    return createGigaChatEmbedder({
+        clientId: env.GIGACHAT_CLIENT_ID,
+        clientSecret: env.GIGACHAT_CLIENT_SECRET,
+        authKey: env.GIGACHAT_AUTH_KEY,
+        scope: env.GIGACHAT_SCOPE,
+        model: env.GIGACHAT_EMBEDDINGS_MODEL,
+        baseUrl: env.GIGACHAT_BASE_URL,
+        oauthUrl: env.GIGACHAT_OAUTH_URL,
+    })
+}
+
+/** Эмбеддер для рантайма приложения из текущего `process.env`. */
+export function getAIEmbedder(): AIEmbedder {
+    return resolveAIEmbedder(process.env)
 }

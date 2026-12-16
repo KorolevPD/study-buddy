@@ -137,6 +137,7 @@ function createChatStream(prepared: PreparedChat, provider: AIProvider): Respons
                     provider: reply.provider,
                     model: reply.model,
                     estimated: reply.estimated,
+                    sources: reply.sources,
                     dailyTokensUsed: prepared.daily.used + reply.tokensUsed,
                     dailyTokenLimit: prepared.daily.limit,
                     limitResetAt: prepared.daily.resetAt.toISOString(),

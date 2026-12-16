@@ -72,3 +72,21 @@ export const GROUP_TASK_CREATOR_ROLES = ['ADMIN', 'TEACHER', 'HEADMAN'] as const
 
 /** Роли, которые могут изменять любое групповое задание. */
 export const GROUP_TASK_MANAGER_ROLES = ['ADMIN', 'TEACHER'] as const
+
+/** RAG по документам программы (Issue #69): размер фрагмента текста PDF. */
+export const PROGRAM_RAG_CHUNK_MAX_CHARS = 1200
+
+/** RAG по документам программы: перекрытие соседних фрагментов. */
+export const PROGRAM_RAG_CHUNK_OVERLAP_CHARS = 180
+
+/** RAG по документам программы: сколько лучших фрагментов передаётся в промпт. */
+export const PROGRAM_RAG_TOP_K = 4
+
+/** RAG по документам программы: минимальная косинусная близость фрагмента. */
+export const PROGRAM_RAG_MIN_SCORE = 0.3
+
+/** RAG по документам программы: предельная длина контекста из фрагментов. */
+export const PROGRAM_RAG_MAX_CONTEXT_CHARS = 6000
+
+/** Размер пачки текстов для одного запроса эмбеддингов. */
+export const PROGRAM_RAG_EMBEDDINGS_BATCH_SIZE = 16
