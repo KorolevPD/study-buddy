@@ -102,7 +102,7 @@ export interface AIProvider {
 
 /**
  * Интерфейс эмбеддингов для RAG (Issue #69). Отдельный от `AIProvider`, потому
- * что векторный поиск использует GigaChat независимо от выбранного чат-провайдера.
+ * что провайдер эмбеддингов выбирается независимо (`AI_EMBEDDINGS_PROVIDER`).
  */
 export interface AIEmbedder {
     readonly name: AIProviderName

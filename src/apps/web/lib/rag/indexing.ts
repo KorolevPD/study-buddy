@@ -11,7 +11,8 @@ import { extractPdfText } from './pdf'
 /** Сколько PDF индексируем параллельно: эмбеддинги — сетевые запросы. */
 const INDEXING_CONCURRENCY = 2
 
-const EMBEDDER_UNAVAILABLE_MESSAGE = 'Эмбеддер недоступен: не заданы ключи GigaChat'
+const EMBEDDER_UNAVAILABLE_MESSAGE =
+    'Эмбеддер недоступен: не заданы ключи провайдера эмбеддингов'
 
 export interface ProgramIndexSummary {
     /** Сколько PDF с файлом есть у программы. */
@@ -45,8 +46,19 @@ type DocumentIndexOutcome =
     | { status: 'skipped' }
     | { status: 'failed'; error: string }
 
-function sha256(data: Uint8Array): string {
-    return createHash('sha256').update(data).digest('hex')
+/**
+ * Хеш версии индекса: байты PDF + провайдер и модель эмбеддингов. При смене
+ * модели (например, GigaChat → RouterAI) старые векторы не смешиваются с
+ * новыми, документ переиндексируется автоматически.
+ */
+function indexHashFor(data: Uint8Array, embedder: AIEmbedder): string {
+    return createHash('sha256')
+        .update(data)
+        .update('\0')
+        .update(embedder.name)
+        .update('\0')
+        .update(embedder.model)
+        .digest('hex')
 }
 
 /** Безопасное описание ошибки для сводки и логов: без секретов и длины. */
@@ -75,9 +87,10 @@ async function embedChunks(embedder: AIEmbedder, chunks: readonly string[]): Pro
  * Индексирует один документ: извлекает текст PDF, режет на фрагменты,
  * получает векторы и заменяет фрагменты документа целиком.
  *
- * Идемпотентность — по sha-256 байтов PDF: неизменившийся документ с готовым
- * индексом пропускается, у изменившегося старые фрагменты удаляются до
- * вставки новых, поэтому дублей и устаревших версий в RAG не остаётся.
+ * Идемпотентность — по sha-256 байтов PDF и идентификатору модели эмбеддингов:
+ * неизменившийся документ с готовым индексом пропускается, у изменившегося или
+ * после смены модели старые фрагменты удаляются до вставки новых, поэтому дублей,
+ * устаревших версий и смешения векторов разных моделей в RAG не остаётся.
  * PDF без текстового слоя помечаются обработанными, но считаются отдельно
  * (`empty`), чтобы не выглядеть успешно проиндексированными.
  */
@@ -96,15 +109,25 @@ async function indexDocument(params: {
 
     if (!document?.data) return { status: 'skipped' }
 
+    if (!embedder) {
+        // Без ключей не трогаем существующие фрагменты: после восстановления
+        // конфигурации актуальный индекс переиспользуется или пересоберётся.
+        return {
+            status: 'failed',
+            error: embedderError ?? EMBEDDER_UNAVAILABLE_MESSAGE,
+        }
+    }
+
     const bytes = new Uint8Array(document.data)
-    const hash = sha256(bytes)
+    const hash = indexHashFor(bytes, embedder)
 
     if (document.indexHash === hash && document.indexedAt !== null) {
         return { status: 'skipped' }
     }
 
-    // Файл новый или изменился: устаревшие фрагменты сразу убираем, чтобы RAG
-    // не опирался на прежнюю версию документа даже при сбое эмбеддингов.
+    // Файл новый, изменился или сменилась модель эмбеддингов: устаревшие
+    // фрагменты сразу убираем, чтобы RAG не опирался на прежнюю версию даже
+    // при сбое эмбеддингов.
     await prisma.programDocumentChunk.deleteMany({ where: { documentId } })
 
     let chunks: string[] = []
@@ -122,17 +145,6 @@ async function indexDocument(params: {
             data: { indexHash: hash, indexedAt: now() },
         })
         return { status: 'empty' }
-    }
-
-    if (!embedder) {
-        await prisma.programDocument.update({
-            where: { id: documentId },
-            data: { indexHash: null, indexedAt: null },
-        })
-        return {
-            status: 'failed',
-            error: embedderError ?? EMBEDDER_UNAVAILABLE_MESSAGE,
-        }
     }
 
     try {

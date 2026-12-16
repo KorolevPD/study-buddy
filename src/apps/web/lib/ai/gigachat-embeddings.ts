@@ -3,6 +3,7 @@ import {
     AIProviderRequestError,
     type AIEmbedder,
 } from './provider-types'
+import { parseOpenAIEmbeddingsPayload } from './embeddings'
 import {
     createGigaChatConnection,
     type GigaChatAuthConfig,
@@ -16,53 +17,15 @@ export interface GigaChatEmbedderConfig extends GigaChatAuthConfig {
     model?: string
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null
-}
-
 /**
- * Разбирает ответ `POST /v1/embeddings` GigaChat/OpenAI-совместимого формата:
- * `{ data: [{ embedding: number[], index }] }`. Возвращает векторы в порядке
- * исходных текстов, чтобы не зависеть от порядка элементов в ответе.
+ * Разбирает ответ `POST /v1/embeddings` GigaChat в OpenAI-совместимом формате.
+ * Оставлено отдельной обёрткой для GigaChat-специфичных сообщений об ошибках.
  */
 export function parseEmbeddingsPayload(payload: unknown, expectedCount: number): number[][] {
-    if (!isRecord(payload) || !Array.isArray(payload.data)) {
-        throw new AIProviderRequestError('GigaChat embeddings вернул ответ без data', {
-            provider: 'gigachat',
-        })
-    }
-
-    if (payload.data.length !== expectedCount) {
-        throw new AIProviderRequestError(
-            `GigaChat embeddings вернул ${payload.data.length} векторов вместо ${expectedCount}`,
-            { provider: 'gigachat' }
-        )
-    }
-
-    const parsed = payload.data.map((item, position) => {
-        if (!isRecord(item)) {
-            throw new AIProviderRequestError('GigaChat embeddings вернул некорректный элемент', {
-                provider: 'gigachat',
-            })
-        }
-
-        const embedding = item.embedding
-        if (
-            !Array.isArray(embedding) ||
-            embedding.length === 0 ||
-            !embedding.every((value) => typeof value === 'number' && Number.isFinite(value))
-        ) {
-            throw new AIProviderRequestError('GigaChat embeddings вернул некорректный вектор', {
-                provider: 'gigachat',
-            })
-        }
-
-        const index = typeof item.index === 'number' ? item.index : position
-        return { index, embedding: embedding as number[] }
+    return parseOpenAIEmbeddingsPayload(payload, expectedCount, {
+        provider: 'gigachat',
+        label: 'GigaChat embeddings',
     })
-
-    parsed.sort((a, b) => a.index - b.index)
-    return parsed.map((item) => item.embedding)
 }
 
 /**

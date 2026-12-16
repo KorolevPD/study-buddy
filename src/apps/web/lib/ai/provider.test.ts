@@ -4,7 +4,10 @@ import {
     createGigaChatProvider,
     createRouterAIProvider,
     parseAIProvider,
+    resolveAIEmbedder,
     resolveAIProvider,
+    resolveEmbeddingsProvider,
+    ROUTERAI_DEFAULT_EMBEDDINGS_MODEL,
 } from './provider'
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -79,6 +82,101 @@ describe('Выбор провайдера по AI_PROVIDER', () => {
         expect(() => resolveAIProvider({ AI_PROVIDER: 'routerai' })).toThrow(
             AIProviderConfigError
         )
+    })
+})
+
+describe('Выбор провайдера эмбеддингов по AI_EMBEDDINGS_PROVIDER', () => {
+    it('должен использовать GigaChat по умолчанию', () => {
+        // Дано: переменные выбора не заданы
+        // Когда: выбираем провайдера и создаём эмбеддер
+        const embedder = resolveAIEmbedder({ GIGACHAT_AUTH_KEY: 'base64-key' })
+
+        // Тогда: эмбеддинги GigaChat, как до появления RouterAI
+        expect(resolveEmbeddingsProvider({})).toBe('gigachat')
+        expect(embedder.name).toBe('gigachat')
+        expect(embedder.model).toBe('Embeddings')
+    })
+
+    it('должен выбирать RouterAI для эмбеддингов независимо от чат-провайдера', () => {
+        // Дано: чат через GigaChat, эмбеддинги через RouterAI
+        const env = {
+            AI_PROVIDER: 'gigachat',
+            AI_EMBEDDINGS_PROVIDER: 'routerai',
+            GIGACHAT_AUTH_KEY: 'base64-key',
+            ROUTERAI_API_KEY: 'router-key',
+        }
+
+        // Когда: создаём эмбеддер из окружения
+        const embedder = resolveAIEmbedder(env)
+
+        // Тогда: выбран RouterAI с недорогой мультиязычной моделью по умолчанию
+        expect(resolveEmbeddingsProvider(env)).toBe('routerai')
+        expect(embedder.name).toBe('routerai')
+        expect(embedder.model).toBe(ROUTERAI_DEFAULT_EMBEDDINGS_MODEL)
+        expect(embedder.model).toBe('baai/bge-m3')
+    })
+
+    it('должен учитывать ROUTERAI_EMBEDDINGS_MODEL для RouterAI', () => {
+        // Дано: явно задана другая модель эмбеддингов RouterAI
+        const embedder = resolveAIEmbedder({
+            AI_EMBEDDINGS_PROVIDER: 'routerai',
+            ROUTERAI_API_KEY: 'router-key',
+            ROUTERAI_EMBEDDINGS_MODEL: 'qwen/qwen3-embedding-8b',
+        })
+
+        // Когда/Тогда: модель берётся из окружения
+        expect(embedder.name).toBe('routerai')
+        expect(embedder.model).toBe('qwen/qwen3-embedding-8b')
+    })
+
+    it('должен наследовать AI_PROVIDER, если AI_EMBEDDINGS_PROVIDER не задан', () => {
+        // Дано: AI_PROVIDER=routerai, отдельная переменная для эмбеддингов пуста
+        const env = {
+            AI_PROVIDER: 'routerai',
+            AI_EMBEDDINGS_PROVIDER: '  ',
+            ROUTERAI_API_KEY: 'router-key',
+        }
+
+        // Когда/Тогда: эмбеддинги тоже идут через RouterAI
+        expect(resolveEmbeddingsProvider(env)).toBe('routerai')
+        expect(resolveAIEmbedder(env).name).toBe('routerai')
+    })
+
+    it('должен позволять явно оставить GigaChat при AI_PROVIDER=routerai', () => {
+        // Дано: чат через RouterAI, эмбеддинги явно через GigaChat
+        const env = {
+            AI_PROVIDER: 'routerai',
+            AI_EMBEDDINGS_PROVIDER: 'gigachat',
+            GIGACHAT_AUTH_KEY: 'base64-key',
+            ROUTERAI_API_KEY: 'router-key',
+        }
+
+        // Когда/Тогда: эмбеддинги GigaChat
+        expect(resolveEmbeddingsProvider(env)).toBe('gigachat')
+        expect(resolveAIEmbedder(env).name).toBe('gigachat')
+    })
+
+    it('должен выбрасывать понятную ошибку при неизвестном AI_EMBEDDINGS_PROVIDER', () => {
+        // Дано: AI_EMBEDDINGS_PROVIDER = "openai"
+        // Когда: создаём эмбеддер
+        // Тогда: ошибка конфигурации с именем переменной и допустимыми значениями
+        expect(() =>
+            resolveAIEmbedder({ AI_EMBEDDINGS_PROVIDER: 'openai' })
+        ).toThrowError(/Неизвестный AI_EMBEDDINGS_PROVIDER: "openai"/)
+        expect(() =>
+            resolveAIEmbedder({ AI_EMBEDDINGS_PROVIDER: 'openai' })
+        ).toThrow(/gigachat, routerai/)
+    })
+
+    it('должен требовать ROUTERAI_API_KEY для RouterAI-эмбеддингов', () => {
+        // Дано: выбран RouterAI, но ключа нет
+        // Когда/Тогда: ошибка конфигурации с подсказкой про ключ
+        expect(() =>
+            resolveAIEmbedder({ AI_EMBEDDINGS_PROVIDER: 'routerai' })
+        ).toThrow(AIProviderConfigError)
+        expect(() =>
+            resolveAIEmbedder({ AI_EMBEDDINGS_PROVIDER: 'routerai' })
+        ).toThrow(/ROUTERAI_API_KEY/)
     })
 })
 

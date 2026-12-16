@@ -24,14 +24,26 @@ import { indexProgramDocuments } from './indexing'
 
 const NOW = new Date('2026-12-16T10:00:00.000Z')
 
-function sha256(bytes: Uint8Array): string {
-    return createHash('sha256').update(bytes).digest('hex')
+function indexHash(
+    bytes: Uint8Array,
+    name: AIEmbedder['name'] = 'gigachat',
+    model = 'Embeddings'
+): string {
+    return createHash('sha256')
+        .update(bytes)
+        .update('\0')
+        .update(name)
+        .update('\0')
+        .update(model)
+        .digest('hex')
 }
 
-function fakeEmbedder(): AIEmbedder & { embed: ReturnType<typeof vi.fn> } {
+function fakeEmbedder(
+    params: { name?: AIEmbedder['name']; model?: string } = {}
+): AIEmbedder & { embed: ReturnType<typeof vi.fn> } {
     return {
-        name: 'gigachat',
-        model: 'Embeddings',
+        name: params.name ?? 'gigachat',
+        model: params.model ?? 'Embeddings',
         embed: vi.fn(async (texts: readonly string[]) =>
             texts.map((_, index) => [1, index + 1])
         ),
@@ -98,7 +110,7 @@ describe('Автоматическая индексация документов
         })
         expect(prismaMock.programDocument.update).toHaveBeenCalledWith({
             where: { id: 'd1' },
-            data: { indexHash: sha256(SHORT_PDF), indexedAt: NOW },
+            data: { indexHash: indexHash(SHORT_PDF), indexedAt: NOW },
         })
     })
 
@@ -106,7 +118,7 @@ describe('Автоматическая индексация документов
         // Дано: PDF уже проиндексирован, хеш и время индексации совпадают
         prismaMock.programDocument.findMany.mockResolvedValue([{ id: 'd1' }])
         prismaMock.programDocument.findUnique.mockResolvedValue(
-            documentRow('d1', SHORT_PDF, sha256(SHORT_PDF), NOW)
+            documentRow('d1', SHORT_PDF, indexHash(SHORT_PDF), NOW)
         )
         const embedder = fakeEmbedder()
 
@@ -159,7 +171,36 @@ describe('Автоматическая индексация документов
         )
         expect(prismaMock.programDocument.update).toHaveBeenCalledWith({
             where: { id: 'd1' },
-            data: { indexHash: sha256(SHORT_PDF), indexedAt: NOW },
+            data: { indexHash: indexHash(SHORT_PDF), indexedAt: NOW },
+        })
+    })
+
+    it('должен переиндексировать неизменившийся PDF после смены модели эмбеддингов', async () => {
+        // Дано: PDF не менялся, но в индексе хеш от другой модели эмбеддингов
+        prismaMock.programDocument.findMany.mockResolvedValue([{ id: 'd1' }])
+        prismaMock.programDocument.findUnique.mockResolvedValue(
+            documentRow('d1', SHORT_PDF, indexHash(SHORT_PDF), NOW)
+        )
+        const embedder = fakeEmbedder({ name: 'routerai', model: 'baai/bge-m3' })
+
+        // Когда: программа индексируется новым провайдером/моделью
+        const summary = await indexProgramDocuments('p1', {
+            embedder,
+            now: () => NOW,
+        })
+
+        // Тогда: документ не пропущен, старые векторы заменены новыми
+        expect(summary).toMatchObject({ indexed: 1, skipped: 0, failed: 0 })
+        expect(embedder.embed).toHaveBeenCalledTimes(1)
+        expect(prismaMock.programDocumentChunk.deleteMany).toHaveBeenCalledWith({
+            where: { documentId: 'd1' },
+        })
+        expect(prismaMock.programDocument.update).toHaveBeenCalledWith({
+            where: { id: 'd1' },
+            data: {
+                indexHash: indexHash(SHORT_PDF, 'routerai', 'baai/bge-m3'),
+                indexedAt: NOW,
+            },
         })
     })
 
@@ -188,7 +229,7 @@ describe('Автоматическая индексация документов
         expect(prismaMock.programDocumentChunk.createMany).not.toHaveBeenCalled()
         expect(prismaMock.programDocument.update).toHaveBeenCalledWith({
             where: { id: 'd1' },
-            data: { indexHash: sha256(emptyPdf), indexedAt: NOW },
+            data: { indexHash: indexHash(emptyPdf), indexedAt: NOW },
         })
     })
 
@@ -240,16 +281,16 @@ describe('Автоматическая индексация документов
         // Когда: запускается индексация
         const summary = await indexProgramDocuments('p1', { embedder: null, now: () => NOW })
 
-        // Тогда: индекс не готов, но скачивание не падает
+        // Тогда: индекс не готов, но скачивание не падает; существующие фрагменты не трогаем
         expect(summary.failed).toBe(1)
         expect(summary.indexed).toBe(0)
         expect(summary.empty).toBe(0)
-        expect(summary.lastError).toBe('Эмбеддер недоступен: не заданы ключи GigaChat')
+        expect(summary.lastError).toBe(
+            'Эмбеддер недоступен: не заданы ключи провайдера эмбеддингов'
+        )
+        expect(prismaMock.programDocumentChunk.deleteMany).not.toHaveBeenCalled()
         expect(prismaMock.programDocumentChunk.createMany).not.toHaveBeenCalled()
-        expect(prismaMock.programDocument.update).toHaveBeenCalledWith({
-            where: { id: 'd1' },
-            data: { indexHash: null, indexedAt: null },
-        })
+        expect(prismaMock.programDocument.update).not.toHaveBeenCalled()
     })
 
     it('должен возвращать пустую сводку для программы без документов', async () => {
