@@ -4,6 +4,10 @@ import { resolveRedirectPath } from '@workspace/lib'
 import { Card, CardContent } from '@workspace/ui/components/card'
 import { cn } from '@workspace/ui/lib/utils'
 import { ThemeToggle } from '@/components/theme-toggle'
+import {
+    WINDOW_SURFACE_CLASS,
+    WindowGlow,
+} from '@/components/common/window-glow'
 import { getCurrentUser } from '@/lib/auth'
 import { AuthTabs, type AuthMode } from './auth-tabs'
 
@@ -19,6 +23,22 @@ const SPARKS = [
     '-right-2 bottom-2 [animation-delay:1050ms]',
     'right-1/2 -top-3 [animation-delay:1400ms]',
     '-left-2 bottom-1/2 [animation-delay:1750ms]',
+]
+
+/** Пиксельные квадраты фона: позиция у краёв, размер и заливка/контур из --primary. */
+const BACKGROUND_PIXELS = [
+    'left-[3%] top-[12%] size-3 bg-primary/25',
+    'left-[9%] top-[38%] size-2 border border-primary/40',
+    'left-[3%] bottom-[14%] size-5 bg-primary/15',
+    'left-[14%] bottom-[6%] size-2 bg-primary/30',
+    'right-[4%] top-[10%] size-4 border border-primary/35',
+    'right-[11%] top-[32%] size-2 bg-primary/25',
+    'right-[4%] bottom-[17%] size-6 bg-primary/15',
+    'right-[15%] bottom-[5%] size-3 border border-primary/40',
+    'left-[22%] top-[6%] size-2 bg-primary/20',
+    'right-[24%] top-[8%] size-2 border border-primary/30',
+    'left-[26%] bottom-[4%] size-3 border border-primary/30',
+    'right-[28%] bottom-[7%] size-2 bg-primary/25',
 ]
 
 function resolveInitialMode(mode: string | undefined): AuthMode {
@@ -39,38 +59,52 @@ export default async function Page({ searchParams }: HomePageProps) {
         <main className="relative flex min-h-svh items-center justify-center overflow-hidden bg-background px-4 py-10 sm:px-6">
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_20%_20%,color-mix(in_oklch,var(--primary)_18%,transparent),transparent_45%),radial-gradient(circle_at_80%_80%,color-mix(in_oklch,var(--primary)_12%,transparent),transparent_40%)]"
-            />
+                data-testid="auth-background"
+                className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+            >
+                {/* Мягкое лаймовое свечение по углам и нижнему краю; центр остаётся спокойным. */}
+                <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,color-mix(in_oklch,var(--primary)_16%,transparent),transparent_45%),radial-gradient(ellipse_at_top_right,color-mix(in_oklch,var(--primary)_14%,transparent),transparent_42%),radial-gradient(ellipse_at_bottom,color-mix(in_oklch,var(--primary)_18%,transparent),transparent_55%)]"
+                />
+                {BACKGROUND_PIXELS.map((className) => (
+                    <span
+                        key={className}
+                        aria-hidden="true"
+                        className={cn('pointer-events-none absolute', className)}
+                    />
+                ))}
+            </div>
 
             <div className="absolute right-4 top-4 z-10">
                 <ThemeToggle />
             </div>
 
-            <div className="grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
+            <div className="relative z-10 grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
                 <section className="flex animate-auth-card-in flex-col items-center text-center motion-reduce:animate-none lg:items-start lg:text-left">
                     <div className="relative">
                         <div
                             aria-hidden="true"
                             className="absolute inset-0 -z-10 rounded-[2.5rem] bg-primary/20 blur-3xl"
                         />
+                        {SPARKS.map((position) => (
+                            <span
+                                key={position}
+                                aria-hidden="true"
+                                className={cn(
+                                    'pointer-events-none absolute size-2 animate-auth-spark rounded-[2px] bg-primary motion-reduce:animate-none',
+                                    position
+                                )}
+                            />
+                        ))}
                         <Image
                             src="/study-buddy-mascot.png"
                             alt="Маскот Study-Buddy"
                             width={320}
                             height={320}
                             priority
-                            className="relative size-40 animate-auth-float rounded-[1.75rem] border border-primary/30 object-cover shadow-2xl ring-1 ring-primary/20 motion-reduce:animate-none sm:size-48"
+                            className="relative size-43 animate-auth-float object-contain motion-reduce:animate-none sm:size-51"
                         />
-                        {SPARKS.map((position) => (
-                            <span
-                                key={position}
-                                aria-hidden="true"
-                                className={cn(
-                                    'absolute size-2 animate-auth-spark rounded-[2px] bg-primary motion-reduce:animate-none',
-                                    position
-                                )}
-                            />
-                        ))}
                     </div>
 
                     <h1 className="mt-8 font-heading text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
@@ -82,23 +116,31 @@ export default async function Page({ searchParams }: HomePageProps) {
                     </p>
                 </section>
 
-                <Card className="w-full animate-auth-card-in motion-reduce:animate-none [animation-delay:120ms]">
-                    <CardContent className="px-6 sm:px-8">
-                        {showResetNotice ? (
-                            <p
-                                role="status"
-                                className="mb-4 rounded-lg bg-muted px-3 py-2 text-sm text-foreground"
-                            >
-                                Пароль изменён. Войдите с новым паролем.
-                            </p>
-                        ) : null}
+                <div className="relative w-full">
+                    <WindowGlow className="animate-auth-card-in motion-reduce:animate-none [animation-delay:120ms]" />
+                    <Card
+                        className={cn(
+                            'w-full animate-auth-card-in motion-reduce:animate-none [animation-delay:120ms]',
+                            WINDOW_SURFACE_CLASS
+                        )}
+                    >
+                        <CardContent className="px-6 sm:px-8">
+                            {showResetNotice ? (
+                                <p
+                                    role="status"
+                                    className="mb-4 rounded-lg bg-muted px-3 py-2 text-sm text-foreground"
+                                >
+                                    Пароль изменён. Войдите с новым паролем.
+                                </p>
+                            ) : null}
 
-                        <AuthTabs
-                            next={resolveRedirectPath(params.next)}
-                            initialMode={resolveInitialMode(params.mode)}
-                        />
-                    </CardContent>
-                </Card>
+                            <AuthTabs
+                                next={resolveRedirectPath(params.next)}
+                                initialMode={resolveInitialMode(params.mode)}
+                            />
+                        </CardContent>
+                    </Card>
+                </div>
             </div>
         </main>
     )
