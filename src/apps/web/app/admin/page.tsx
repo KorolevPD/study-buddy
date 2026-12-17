@@ -40,6 +40,22 @@ export default async function AdminPage() {
             <Card>
                 <CardContent className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-col gap-1">
+                        <h2 className="text-lg font-semibold">Учебные группы</h2>
+                        <p className="text-sm text-muted-foreground">
+                            Список групп для выбора студентами в профиле.
+                        </p>
+                    </div>
+                    <Link
+                        href="/admin/groups"
+                        className={buttonVariants({ variant: 'default', size: 'sm' })}
+                    >
+                        Перейти
+                    </Link>
+                </CardContent>
+            </Card>
+            <Card>
+                <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-col gap-1">
                         <h2 className="text-lg font-semibold">Образовательные программы</h2>
                         <p className="text-sm text-muted-foreground">
                             Загрузка каталога УрФУ и документов программ.

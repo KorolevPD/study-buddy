@@ -9,6 +9,12 @@ const { prismaMock, cookieStore } = vi.hoisted(() => ({
             findUnique: vi.fn(),
             update: vi.fn(),
         },
+        group: {
+            findUnique: vi.fn(),
+        },
+        studyProgram: {
+            findUnique: vi.fn(),
+        },
     },
     cookieStore: {
         get: vi.fn(),
@@ -25,6 +31,7 @@ import {
     changePasswordAction,
     deleteAvatarAction,
     updateNameAction,
+    updateStudentInfoAction,
     uploadAvatarAction,
 } from './profile'
 
@@ -352,5 +359,142 @@ describe('Аватар', () => {
         if (result.ok) throw new Error('ожидалась ошибка')
         expect(result.formError).toBe('Требуется авторизация')
         expect(prismaMock.user.update).not.toHaveBeenCalled()
+    })
+})
+
+describe('Сохранение группы и специальности', () => {
+    beforeEach(() => {
+        prismaMock.group.findUnique.mockResolvedValue({ id: 'g1' })
+        prismaMock.studyProgram.findUnique.mockResolvedValue({ id: 'p1' })
+        prismaMock.user.update.mockResolvedValue({})
+    })
+
+    it('не должен сохранять данные без авторизации', async () => {
+        // Дано: нет сессии
+        // Когда: клиент напрямую вызывает действие
+        const result = await updateStudentInfoAction({ groupId: 'g1', programId: 'p1' })
+
+        // Тогда: действие отклонено, БД не меняется
+        expect(result).toEqual({ ok: false, formError: 'Требуется авторизация' })
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+    })
+
+    it('должен сохранять выбранные группу и специальность', async () => {
+        // Дано: пользователь авторизован, группа и программа существуют
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+
+        // Когда: он сохраняет блок «Информация о студенте»
+        const result = await updateStudentInfoAction({ groupId: 'g1', programId: 'p1' })
+
+        // Тогда: обе связи записаны в БД
+        expect(result).toEqual({ ok: true, message: 'Данные студента сохранены' })
+        expect(prismaMock.user.update).toHaveBeenCalledWith({
+            where: { id: 'u1' },
+            data: { groupId: 'g1', programId: 'p1' },
+        })
+    })
+
+    it('должен сохранять новую группу, не сбрасывая ранее выбранную специальность', async () => {
+        // Дано: у студента уже выбрана программа
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+        prismaMock.group.findUnique.mockResolvedValue({ id: 'g2' })
+
+        // Когда: он меняет только группу
+        const result = await updateStudentInfoAction({ groupId: 'g2', programId: 'p1' })
+
+        // Тогда: программа остаётся прежней
+        expect(result.ok).toBe(true)
+        expect(prismaMock.user.update).toHaveBeenCalledWith({
+            where: { id: 'u1' },
+            data: { groupId: 'g2', programId: 'p1' },
+        })
+    })
+
+    it('должен принимать пустую группу и пустую специальность без ошибки', async () => {
+        // Дано: пользователь авторизован, группа не выбрана
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+
+        // Когда: он сохраняет пустые значения
+        const result = await updateStudentInfoAction({ groupId: null, programId: null })
+
+        // Тогда: значения очищены, проверка существования не требуется
+        expect(result).toEqual({ ok: true, message: 'Данные студента сохранены' })
+        expect(prismaMock.group.findUnique).not.toHaveBeenCalled()
+        expect(prismaMock.studyProgram.findUnique).not.toHaveBeenCalled()
+        expect(prismaMock.user.update).toHaveBeenCalledWith({
+            where: { id: 'u1' },
+            data: { groupId: null, programId: null },
+        })
+    })
+
+    it('должен трактовать пустую строку как «не назначена»', async () => {
+        // Дано: селект прислал пустую строку вместо null
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+
+        // Когда: он сохраняет данные
+        const result = await updateStudentInfoAction({ groupId: '', programId: '' })
+
+        // Тогда: в БД записаны null
+        expect(result.ok).toBe(true)
+        expect(prismaMock.user.update).toHaveBeenCalledWith({
+            where: { id: 'u1' },
+            data: { groupId: null, programId: null },
+        })
+    })
+
+    it('должен отклонять несуществующую группу', async () => {
+        // Дано: пользователь авторизован, но группы с таким id нет
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+        prismaMock.group.findUnique.mockResolvedValue(null)
+
+        // Когда: он сохраняет выбор
+        const result = await updateStudentInfoAction({ groupId: 'missing', programId: 'p1' })
+
+        // Тогда: ошибка, в БД не пишем
+        expect(result).toEqual({
+            ok: false,
+            formError: 'Выбранная группа не найдена',
+            fieldErrors: { groupId: 'Выбранная группа не найдена' },
+        })
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+    })
+
+    it('должен отклонять несуществующую специальность', async () => {
+        // Дано: пользователь авторизован, но программы с таким id нет
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+        prismaMock.studyProgram.findUnique.mockResolvedValue(null)
+
+        // Когда: он сохраняет выбор
+        const result = await updateStudentInfoAction({ groupId: 'g1', programId: 'missing' })
+
+        // Тогда: ошибка, в БД не пишем
+        expect(result).toEqual({
+            ok: false,
+            formError: 'Выбранная программа не найдена',
+            fieldErrors: { programId: 'Выбранная программа не найдена' },
+        })
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+    })
+
+    it('должен возвращать ошибку, если сохранение в БД упало', async () => {
+        // Дано: пользователь авторизован, но БД недоступна
+        authorize()
+        prismaMock.user.findUnique.mockResolvedValue(AUTH_USER)
+        prismaMock.user.update.mockRejectedValue(new Error('db down'))
+
+        // Когда: он отправляет форму
+        const result = await updateStudentInfoAction({ groupId: 'g1', programId: 'p1' })
+
+        // Тогда: понятная ошибка, ранее сохранённые значения не меняются
+        expect(result).toEqual({
+            ok: false,
+            formError: 'Не удалось сохранить данные. Попробуйте снова.',
+        })
     })
 })

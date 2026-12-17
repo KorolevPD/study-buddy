@@ -34,8 +34,10 @@
 - **University** (1) → (N) **Institute**
 - **Institute** (1) → (N) **Faculty**
 - **Faculty** (1) → (N) **Group**
+- **Group** (Issue #58): `id`, `name` (уникальное), `createdAt`, `updatedAt`. Список учебных групп ведёт администратор в разделе `/admin/groups` (создание, переименование, удаление); студент выбирает свою группу в профиле в блоке «Информация о студенте». Модели University/Institute/Faculty пока не реализованы — `Group` существует как самостоятельный справочник.
 - **Group** (1) → (N) **User** (студенты и староста)
-- **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId`, `programId` (nullable), `mustChangePassword` (обязательная смена пароля после bootstrap), `pointsBalance`, `avatarData`/`avatarMimeType`/`avatarUpdatedAt` (аватар хранится в БД, Issue #56).
+- **User**: `id`, `email`, `name`, `role` (ADMIN, TEACHER, HEADMAN, STUDENT), `groupId` (FK на `Group`, `onDelete: SetNull` — при удалении группы студент остаётся с «Не назначена»), `programId` (nullable), `mustChangePassword` (обязательная смена пароля после bootstrap), `pointsBalance`, `avatarData`/`avatarMimeType`/`avatarUpdatedAt` (аватар хранится в БД, Issue #56).
+- **Профиль студента** (`/profile`): блок «Информация о студенте» с полями «Группа» и «Специальность» и единой кнопкой «Сохранить»; Server Action `updateStudentInfoAction` проверяет существование группы и программы и сохраняет оба значения одной операцией, поэтому изменение одного поля не сбрасывает другое. Названия отображаются по связям из БД, а не внутренние идентификаторы.
 
 ### Образовательные программы (Issue #54)
 - **StudyProgram**: `id`, `urfuId` (уникальный id программы на сайте УрФУ), `directionCode` (код направления, например `09.03.01`, **не уникален**), `programName`, `directionName`, `year`, `createdAt`, `updatedAt`. Загружается из каталога `programms.edu.urfu.ru`; идемпотентный импорт обновляет записи по `urfuId`.

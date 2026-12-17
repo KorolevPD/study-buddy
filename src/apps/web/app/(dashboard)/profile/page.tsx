@@ -11,16 +11,27 @@ import { ProfileProgramForm } from './profile-program-form'
 export default async function ProfilePage() {
     const user = await requireUser('/profile')
 
-    const programs = await prisma.studyProgram.findMany({
-        select: { id: true, directionCode: true, programName: true },
-        orderBy: [{ directionCode: 'asc' }, { programName: 'asc' }],
-    })
+    const [programs, groups] = await Promise.all([
+        prisma.studyProgram.findMany({
+            select: { id: true, directionCode: true, programName: true },
+            orderBy: [{ directionCode: 'asc' }, { programName: 'asc' }],
+        }),
+        prisma.group.findMany({
+            select: { id: true, name: true },
+            orderBy: { name: 'asc' },
+        }),
+    ])
 
     const programOptions = programs.map((program) => ({
         id: program.id,
         label: program.directionCode
             ? `(${program.directionCode}) ${program.programName}`
             : program.programName,
+    }))
+
+    const groupOptions = groups.map((group) => ({
+        id: group.id,
+        label: group.name,
     }))
 
     return (
@@ -39,7 +50,9 @@ export default async function ProfilePage() {
             <Card>
                 <CardContent>
                     <ProfileProgramForm
+                        groups={groupOptions}
                         programs={programOptions}
+                        currentGroupId={user.groupId}
                         currentProgramId={user.programId}
                     />
                 </CardContent>
@@ -60,17 +73,6 @@ export default async function ProfilePage() {
                             <dt className="text-sm text-muted-foreground">Роль</dt>
                             <dd>
                                 <Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
-                            </dd>
-                        </div>
-                        <div className="flex flex-col gap-1">
-                            <dt className="text-sm text-muted-foreground">Группа</dt>
-                            <dd className="font-medium">{user.groupId ?? 'Не назначена'}</dd>
-                        </div>
-                        <div className="flex flex-col gap-1">
-                            <dt className="text-sm text-muted-foreground">Специальность</dt>
-                            <dd className="font-medium">
-                                {programOptions.find((option) => option.id === user.programId)
-                                    ?.label ?? 'Не выбрана'}
                             </dd>
                         </div>
                         <div className="flex flex-col gap-1">
