@@ -54,6 +54,7 @@ const POINTS_ACCESS_ERROR = 'Только преподаватель или ад
 const GROUP_NOT_FOUND_ERROR = 'Группа не найдена'
 const CLOSE_ACCESS_ERROR = 'Недостаточно прав для закрытия задания'
 const CLOSE_UNAVAILABLE_ERROR = 'Задание уже закрыто или недоступно для закрытия'
+const CLOSE_RECIPIENTS_ERROR = 'Выберите получателей из участников группы'
 const CLOSE_ERROR = 'Не удалось закрыть задание'
 
 /** Метаданные вложения: байты (`data`) не возвращаются в UI. */
@@ -699,10 +700,12 @@ export async function estimateTaskPointsAction(
 }
 
 /**
- * Закрытие группового задания с поинтами (Issue #81): TEACHER/ADMIN переводит
- * задание в статус CLOSED и начисляет поинты всем STUDENT/HEADMAN группы.
- * Поинты доступны сразу. Повторное закрытие отклоняется атомарным условием
- * `status = OPEN` и уникальностью `PointTransaction(taskId, userId)`.
+ * Закрытие группового задания с поинтами (Issue #81, #88): TEACHER/ADMIN
+ * переводит задание в статус CLOSED и начисляет поинты только выбранным
+ * получателям из числа STUDENT/HEADMAN группы. Поинты доступны сразу.
+ * Пустой список и чужие id отклоняются до изменения статуса; повторное
+ * закрытие отклоняется атомарным условием `status = OPEN` и уникальностью
+ * `PointTransaction(taskId, userId)`.
  */
 export async function closeTaskAction(input: unknown): Promise<TaskMutationResult> {
     const user = await getCurrentUser()
@@ -715,15 +718,41 @@ export async function closeTaskAction(input: unknown): Promise<TaskMutationResul
 
     const parsed = closeTaskSchema.safeParse(input)
     if (!parsed.success) {
-        return { ok: false, fieldErrors: fieldErrorsFromZod(parsed.error) }
+        return {
+            ok: false,
+            formError: parsed.error.issues[0]?.message ?? CLOSE_ERROR,
+            fieldErrors: fieldErrorsFromZod(parsed.error),
+        }
     }
+
+    const { id, recipientIds } = parsed.data
 
     try {
         const now = new Date()
         const result = await prisma.$transaction(async (transaction) => {
+            const task = await transaction.task.findUnique({
+                where: { id },
+                select: { id: true, groupId: true, points: true },
+            })
+            if (!task || !task.groupId || !task.points || task.points <= 0) {
+                return { ok: false as const, formError: CLOSE_UNAVAILABLE_ERROR }
+            }
+
+            const recipients = await transaction.user.findMany({
+                where: {
+                    id: { in: recipientIds },
+                    groupId: task.groupId,
+                    role: { in: [...POINT_RECIPIENT_ROLES] },
+                },
+                select: { id: true },
+            })
+            if (recipients.length !== recipientIds.length) {
+                return { ok: false as const, formError: CLOSE_RECIPIENTS_ERROR }
+            }
+
             const { count } = await transaction.task.updateMany({
                 where: {
-                    id: parsed.data.id,
+                    id,
                     groupId: { not: null },
                     points: { gt: 0 },
                     status: 'OPEN',
@@ -734,45 +763,24 @@ export async function closeTaskAction(input: unknown): Promise<TaskMutationResul
                 return { ok: false as const, formError: CLOSE_UNAVAILABLE_ERROR }
             }
 
-            const task = await transaction.task.findUnique({
-                where: { id: parsed.data.id },
-                select: { id: true, groupId: true, points: true },
-            })
-            if (!task || !task.groupId || !task.points || task.points <= 0) {
-                return { ok: false as const, formError: CLOSE_UNAVAILABLE_ERROR }
-            }
-
             const points = task.points
-            const recipients = await transaction.user.findMany({
-                where: {
-                    groupId: task.groupId,
-                    role: { in: [...POINT_RECIPIENT_ROLES] },
-                },
-                select: { id: true },
+            const validRecipientIds = recipients.map((recipient) => recipient.id)
+            await transaction.pointTransaction.createMany({
+                data: validRecipientIds.map((userId) => ({
+                    userId,
+                    taskId: task.id,
+                    amount: points,
+                    availableAt: now,
+                })),
             })
-
-            if (recipients.length > 0) {
-                const recipientIds = recipients.map((recipient) => recipient.id)
-                await transaction.pointTransaction.createMany({
-                    data: recipientIds.map((userId) => ({
-                        userId,
-                        taskId: task.id,
-                        amount: points,
-                        availableAt: now,
-                    })),
-                })
-                await transaction.user.updateMany({
-                    where: { id: { in: recipientIds } },
-                    data: { pointsBalance: { increment: points } },
-                })
-            }
+            await transaction.user.updateMany({
+                where: { id: { in: validRecipientIds } },
+                data: { pointsBalance: { increment: points } },
+            })
 
             return {
                 ok: true as const,
-                message:
-                    recipients.length > 0
-                        ? `Задание закрыто. Поинты начислены: ${recipients.length}`
-                        : 'Задание закрыто',
+                message: `Задание закрыто. Поинты начислены: ${validRecipientIds.length}`,
             }
         })
 
@@ -781,7 +789,7 @@ export async function closeTaskAction(input: unknown): Promise<TaskMutationResul
         }
 
         revalidatePath('/calendar')
-        revalidatePath(`/tasks/${parsed.data.id}`)
+        revalidatePath(`/tasks/${id}`)
         revalidatePath('/dashboard')
         revalidatePath('/profile')
         revalidatePath('/store')

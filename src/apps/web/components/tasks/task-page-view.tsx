@@ -2,7 +2,11 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { formatDateRangeLabel, type CalendarTask } from '@workspace/lib'
+import {
+    formatDateRangeLabel,
+    type CalendarTask,
+    type PointRecipient,
+} from '@workspace/lib'
 import { RiArrowLeftLine, RiInformationLine } from '@remixicon/react'
 import { Button } from '@workspace/ui/components/button'
 import {
@@ -13,11 +17,11 @@ import {
     DialogTitle,
 } from '@workspace/ui/components/dialog'
 
-import { closeTaskAction } from '@/actions/task'
 import { AIChatPanel } from '@/components/ai/chat-panel'
 import { DeleteTaskDialog } from '@/components/calendar/task-delete-dialog'
 import { TaskFormDialog } from '@/components/calendar/task-form-dialog'
 import { WINDOW_SURFACE_CLASS, WindowGlow } from '@/components/common/window-glow'
+import { CloseTaskDialog } from '@/components/tasks/close-task-dialog'
 import { TaskInfo } from '@/components/tasks/task-info'
 
 interface TaskPageViewProps {
@@ -31,6 +35,8 @@ interface TaskPageViewProps {
     canManagePoints?: boolean
     /** Список всех групп для выбора TEACHER/ADMIN (Issue #81). */
     groups?: readonly { id: string; name: string }[]
+    /** Участники группы, которым можно начислить поинты (Issue #88). */
+    pointRecipients?: readonly PointRecipient[]
 }
 
 /**
@@ -46,43 +52,21 @@ export function TaskPageView({
     canChooseGroup = false,
     canManagePoints = false,
     groups = [],
+    pointRecipients = [],
 }: TaskPageViewProps) {
     const router = useRouter()
     const [task, setTask] = useState(initialTask)
     const [isEditing, setIsEditing] = useState(false)
     const [isDeleting, setIsDeleting] = useState(false)
     const [isInfoOpen, setIsInfoOpen] = useState(false)
-    const [isClosingTask, setIsClosingTask] = useState(false)
-    const [closeTaskError, setCloseTaskError] = useState<string>()
-
-    async function handleCloseTask() {
-        setCloseTaskError(undefined)
-        setIsClosingTask(true)
-        try {
-            const result = await closeTaskAction({ id: task.id })
-            if (!result.ok) {
-                setCloseTaskError(result.formError ?? 'Не удалось закрыть задание')
-                return
-            }
-            setTask((current) => ({
-                ...current,
-                status: 'CLOSED',
-                canClose: false,
-            }))
-            router.refresh()
-        } finally {
-            setIsClosingTask(false)
-        }
-    }
+    const [isCloseDialogOpen, setIsCloseDialogOpen] = useState(false)
 
     const info = (
         <TaskInfo
             task={task}
             onEdit={() => setIsEditing(true)}
             onDelete={() => setIsDeleting(true)}
-            onCloseTask={() => void handleCloseTask()}
-            isClosingTask={isClosingTask}
-            closeTaskError={closeTaskError}
+            onCloseTask={() => setIsCloseDialogOpen(true)}
         />
     )
 
@@ -177,6 +161,22 @@ export function TaskPageView({
                     task={task}
                     onClose={() => setIsDeleting(false)}
                     onDeleted={() => router.push('/calendar')}
+                />
+            ) : null}
+
+            {isCloseDialogOpen ? (
+                <CloseTaskDialog
+                    task={task}
+                    recipients={pointRecipients}
+                    onClose={() => setIsCloseDialogOpen(false)}
+                    onClosed={() => {
+                        setTask((current) => ({
+                            ...current,
+                            status: 'CLOSED',
+                            canClose: false,
+                        }))
+                        router.refresh()
+                    }}
                 />
             ) : null}
         </div>
