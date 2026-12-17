@@ -51,6 +51,7 @@ model User {
   tasks               Task[]
   aiChats             AIChat[]
   aiUsageLogs         AIUsageLog[]
+  redemptions         Redemption[]
   group               Group?               @relation(fields: [groupId], references: [id], onDelete: SetNull)
   program             StudyProgram?        @relation(fields: [programId], references: [id], onDelete: SetNull)
 
@@ -231,6 +232,43 @@ model AIMessage {
   createdAt         DateTime      @default(now())
 
   @@index([chatId, createdAt])
+}
+
+// Товар каталога магазина наград (Issue #79). Наполняется фиктивными наградами
+// (миграция `add_marketplace`); админ-интерфейса в этой задаче нет, набор товаров
+// остаётся фиксированным. `isActive` позволяет скрыть товар без удаления истории.
+model MarketplaceItem {
+  id          String       @id
+  title       String
+  description String?
+  cost        Int
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  redemptions Redemption[]
+
+  @@index([isActive])
+}
+
+// Полученная награда (Issue #79): факт обмена поинтов на товар с выданным
+// промокодом. `cost`/`itemTitle` — снимок на момент получения, чтобы история
+// не менялась при переименовании товара. `promocode` — уникальный код из
+// 8 символов `A-Z0-9`; `requestId` — ключ идемпотентности от двойного нажатия.
+model Redemption {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemTitle String
+  cost      Int
+  promocode String          @unique
+  requestId String          @unique
+  createdAt DateTime        @default(now())
+
+  @@index([userId, createdAt])
+  @@index([itemId])
 }
 
 // Счётчик rate limit без Redis: fixed window в Postgres.
