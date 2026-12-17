@@ -3,7 +3,9 @@
 import type { ReactNode } from 'react'
 import { formatDateRangeLabel, type CalendarTask } from '@workspace/lib'
 import { RiDeleteBin6Line, RiEditLine } from '@remixicon/react'
+import { Alert, AlertDescription } from '@workspace/ui/components/alert'
 import { Badge } from '@workspace/ui/components/badge'
+import { Button } from '@workspace/ui/components/button'
 import { cn } from '@workspace/ui/lib/utils'
 
 import { IconActionButton } from '../common/icon-action-button'
@@ -23,6 +25,12 @@ export interface TaskInfoProps {
     /** Дополнительные действия под командами (например, «Помощь ИИ»). */
     children?: ReactNode
     className?: string
+    /** Закрыть задание с начислением поинтов (Issue #81). */
+    onCloseTask?: () => void
+    /** Идёт закрытие задания. */
+    isClosingTask?: boolean
+    /** Ошибка закрытия задания. */
+    closeTaskError?: string
 }
 
 /**
@@ -40,6 +48,9 @@ export function TaskInfo({
     title,
     children,
     className,
+    onCloseTask,
+    isClosingTask = false,
+    closeTaskError,
 }: TaskInfoProps) {
     // Групповое задание читают все студенты группы, но менять его могут
     // только автор, TEACHER и ADMIN (Issue #59).
@@ -78,8 +89,40 @@ export function TaskInfo({
                     {task.groupId ? (
                         <Badge variant="secondary">Для всей группы</Badge>
                     ) : null}
+                    {task.points && task.points > 0 ? (
+                        <Badge variant="secondary" data-testid="task-points">
+                            {task.points} поинтов
+                        </Badge>
+                    ) : null}
+                    {task.status === 'CLOSED' ? (
+                        <Badge data-testid="task-status">Закрыта</Badge>
+                    ) : task.points && task.points > 0 ? (
+                        <Badge variant="outline" data-testid="task-status">
+                            Открыта
+                        </Badge>
+                    ) : null}
                 </div>
             </header>
+
+            {closeTaskError ? (
+                <Alert
+                    variant="destructive"
+                    className="border-destructive/30 bg-destructive/10"
+                >
+                    <AlertDescription>{closeTaskError}</AlertDescription>
+                </Alert>
+            ) : null}
+
+            {task.canClose && onCloseTask ? (
+                <Button
+                    type="button"
+                    size="sm"
+                    disabled={isClosingTask}
+                    onClick={onCloseTask}
+                >
+                    {isClosingTask ? 'Закрываем…' : 'Закрыть задание'}
+                </Button>
+            ) : null}
 
             <div className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words text-sm">
                 {task.description ? (

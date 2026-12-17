@@ -317,6 +317,15 @@ function TaskSegment({
                 <span className="truncate" title={baseTask.title}>
                     {baseTask.title}
                 </span>
+                {baseTask.points && baseTask.points > 0 ? (
+                    <span
+                        data-testid="calendar-task-points"
+                        title={`Поинтов за задание: ${baseTask.points}`}
+                        className="shrink-0 rounded-sm bg-background/60 px-1 text-[10px] leading-4 font-semibold"
+                    >
+                        {baseTask.points}
+                    </span>
+                ) : null}
             </span>
 
             {/*

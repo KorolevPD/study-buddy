@@ -13,6 +13,7 @@ import {
     DialogTitle,
 } from '@workspace/ui/components/dialog'
 
+import { closeTaskAction } from '@/actions/task'
 import { AIChatPanel } from '@/components/ai/chat-panel'
 import { DeleteTaskDialog } from '@/components/calendar/task-delete-dialog'
 import { TaskFormDialog } from '@/components/calendar/task-form-dialog'
@@ -24,6 +25,12 @@ interface TaskPageViewProps {
     todayIso: string
     /** Показывать ли переключатель «Для всей группы» в форме. */
     canCreateGroup?: boolean
+    /** Может ли пользователь выбрать любую группу (Issue #81). */
+    canChooseGroup?: boolean
+    /** Может ли пользователь назначать поинты (Issue #81). */
+    canManagePoints?: boolean
+    /** Список всех групп для выбора TEACHER/ADMIN (Issue #81). */
+    groups?: readonly { id: string; name: string }[]
 }
 
 /**
@@ -36,18 +43,46 @@ export function TaskPageView({
     task: initialTask,
     todayIso,
     canCreateGroup = false,
+    canChooseGroup = false,
+    canManagePoints = false,
+    groups = [],
 }: TaskPageViewProps) {
     const router = useRouter()
     const [task, setTask] = useState(initialTask)
     const [isEditing, setIsEditing] = useState(false)
     const [isDeleting, setIsDeleting] = useState(false)
     const [isInfoOpen, setIsInfoOpen] = useState(false)
+    const [isClosingTask, setIsClosingTask] = useState(false)
+    const [closeTaskError, setCloseTaskError] = useState<string>()
+
+    async function handleCloseTask() {
+        setCloseTaskError(undefined)
+        setIsClosingTask(true)
+        try {
+            const result = await closeTaskAction({ id: task.id })
+            if (!result.ok) {
+                setCloseTaskError(result.formError ?? 'Не удалось закрыть задание')
+                return
+            }
+            setTask((current) => ({
+                ...current,
+                status: 'CLOSED',
+                canClose: false,
+            }))
+            router.refresh()
+        } finally {
+            setIsClosingTask(false)
+        }
+    }
 
     const info = (
         <TaskInfo
             task={task}
             onEdit={() => setIsEditing(true)}
             onDelete={() => setIsDeleting(true)}
+            onCloseTask={() => void handleCloseTask()}
+            isClosingTask={isClosingTask}
+            closeTaskError={closeTaskError}
         />
     )
 
@@ -126,6 +161,9 @@ export function TaskPageView({
                     task={task}
                     todayIso={todayIso}
                     canCreateGroup={canCreateGroup}
+                    canChooseGroup={canChooseGroup}
+                    canManagePoints={canManagePoints}
+                    groups={groups}
                     onClose={() => setIsEditing(false)}
                     onSaved={(saved) => {
                         setTask(saved)

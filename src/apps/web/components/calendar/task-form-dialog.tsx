@@ -24,6 +24,12 @@ interface TaskFormDialogProps {
     todayIso: string
     /** Показывать ли переключатель «Для всей группы». */
     canCreateGroup?: boolean
+    /** Может ли пользователь выбрать любую группу (Issue #81). */
+    canChooseGroup?: boolean
+    /** Может ли пользователь назначать поинты (Issue #81). */
+    canManagePoints?: boolean
+    /** Список всех групп для выбора TEACHER/ADMIN (Issue #81). */
+    groups?: readonly { id: string; name: string }[]
     onClose: () => void
     onSaved: (task: CalendarTask) => void
 }
@@ -35,6 +41,9 @@ export function TaskFormDialog({
     defaultDate,
     todayIso,
     canCreateGroup = false,
+    canChooseGroup = false,
+    canManagePoints = false,
+    groups = [],
     onClose,
     onSaved,
 }: TaskFormDialogProps) {
@@ -61,6 +70,9 @@ export function TaskFormDialog({
                     defaultDate={defaultDate}
                     todayIso={todayIso}
                     canCreateGroup={canCreateGroup}
+                    canChooseGroup={canChooseGroup}
+                    canManagePoints={canManagePoints}
+                    groups={groups}
                     onClose={onClose}
                     onSaved={onSaved}
                 />

@@ -1,5 +1,7 @@
 import {
+    canChooseTaskGroup,
     canCreateGroupTask,
+    canManageTaskPoints,
     getMonthGrid,
     getMonthOfIsoDate,
     isValidIsoDate,
@@ -7,6 +9,7 @@ import {
     type CalendarTask,
 } from '@workspace/lib'
 import { requireUser } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
 import { listTasksForUser } from '@/lib/task-queries'
 import { CalendarView } from '@/components/calendar/calendar-view'
 
@@ -42,6 +45,13 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps =
         initialError = 'Не удалось загрузить задачи'
     }
 
+    const groups = canChooseTaskGroup(user.role)
+        ? await prisma.group.findMany({
+              select: { id: true, name: true },
+              orderBy: { name: 'asc' },
+          })
+        : []
+
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-2">
@@ -59,6 +69,9 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps =
                 initialTasks={tasks}
                 initialError={initialError}
                 canCreateGroup={canCreateGroupTask(user.role)}
+                canChooseGroup={canChooseTaskGroup(user.role)}
+                canManagePoints={canManageTaskPoints(user.role)}
+                groups={groups}
             />
         </div>
     )

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { TASK_POINTS_MAX, TASK_POINTS_MIN } from '../constants'
 import { isValidIsoDate } from '../utils/date'
 
 export const TASK_TITLE_MIN_LENGTH = 3
@@ -16,6 +17,9 @@ export interface TaskAttachmentMeta {
     sizeBytes: number
     position: number
 }
+
+/** Статус закрытия задания (Issue #81). */
+export type TaskStatus = 'OPEN' | 'CLOSED'
 
 /** Задача в том виде, в котором она передаётся из Server Actions в UI. */
 export interface CalendarTask {
@@ -38,6 +42,12 @@ export interface CalendarTask {
     canEdit?: boolean
     /** Метаданные изображений без байтов: превью грузятся отдельным маршрутом. */
     attachments?: TaskAttachmentMeta[]
+    /** Поинты за задание (Issue #81); `null` — задание без поинтов. */
+    points?: number | null
+    /** Статус закрытия задания (Issue #81). */
+    status?: TaskStatus
+    /** Может ли текущий пользователь закрыть задание с начислением поинтов. */
+    canClose?: boolean
 }
 
 export type TaskFieldErrors = Record<string, string>
@@ -80,6 +90,42 @@ export const taskFieldsSchema = z.object({
     endDate: isoDateSchema,
     /** Переключатель «Для всей группы»: доступен только TEACHER/HEADMAN/ADMIN. */
     groupForAll: z.boolean().optional().default(false),
+    /**
+     * Группа задания для TEACHER/ADMIN (Issue #81): любая существующая группа.
+     * `null` — личная задача, `undefined` — поле не передано (старый контракт).
+     */
+    groupId: z.preprocess(
+        (value) => {
+            if (value === undefined) return undefined
+            if (value === null) return null
+            if (typeof value === 'string') {
+                const trimmed = value.trim()
+                return trimmed.length === 0 ? null : trimmed
+            }
+            return value
+        },
+        z.string({ message: 'Некорректная группа' }).min(1, 'Некорректная группа').nullable().optional()
+    ),
+    /** Поинты за групповое задание (Issue #81). Пустое значение — без поинтов. */
+    points: z.preprocess(
+        (value) => {
+            if (value === undefined) return undefined
+            if (value === null) return null
+            if (typeof value === 'string') {
+                const trimmed = value.trim()
+                if (trimmed.length === 0) return null
+                return Number(trimmed)
+            }
+            return value
+        },
+        z
+            .number({ message: 'Укажите целое число поинтов' })
+            .int('Поинты должны быть целым числом')
+            .min(TASK_POINTS_MIN, `Минимум ${TASK_POINTS_MIN} поинт`)
+            .max(TASK_POINTS_MAX, `Максимум ${TASK_POINTS_MAX} поинтов`)
+            .nullable()
+            .optional()
+    ),
 })
 
 const periodRefinement = {
@@ -117,6 +163,26 @@ export const deleteTaskAttachmentSchema = z.object({
     attachmentId: z.string({ message: 'Не указано вложение' }).min(1, 'Не указано вложение'),
 })
 
+/** Закрытие задания с начислением поинтов (Issue #81). */
+export const closeTaskSchema = z.object({
+    id: z.string({ message: 'Не указана задача' }).min(1, 'Не указана задача'),
+})
+
+/** Запрос ИИ-оценки поинтов по названию и описанию задания (Issue #81). */
+export const estimateTaskPointsSchema = z.object({
+    title: z
+        .string({ message: 'Укажите название' })
+        .trim()
+        .min(1, 'Укажите название')
+        .max(TASK_TITLE_MAX_LENGTH),
+    description: z
+        .string()
+        .trim()
+        .max(TASK_DESCRIPTION_MAX_LENGTH)
+        .optional()
+        .default(''),
+})
+
 export const taskRangeSchema = z
     .object({
         startDate: isoDateSchema,
@@ -131,3 +197,10 @@ export type UpdateTaskPeriodInput = z.infer<typeof updateTaskPeriodSchema>
 export type DeleteTaskInput = z.infer<typeof deleteTaskSchema>
 export type DeleteTaskAttachmentInput = z.infer<typeof deleteTaskAttachmentSchema>
 export type TaskRangeInput = z.infer<typeof taskRangeSchema>
+export type CloseTaskInput = z.infer<typeof closeTaskSchema>
+export type EstimateTaskPointsInput = z.infer<typeof estimateTaskPointsSchema>
+
+/** Результат ИИ-оценки поинтов для формы задания. */
+export type TaskPointsEstimateResult =
+    | { ok: true; points: number; reasoning: string }
+    | { ok: false; formError: string }

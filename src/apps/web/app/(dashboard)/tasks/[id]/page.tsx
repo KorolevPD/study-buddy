@@ -1,6 +1,12 @@
 import { notFound } from 'next/navigation'
-import { canCreateGroupTask, toLocalIsoDate } from '@workspace/lib'
+import {
+    canChooseTaskGroup,
+    canCreateGroupTask,
+    canManageTaskPoints,
+    toLocalIsoDate,
+} from '@workspace/lib'
 import { requireUser } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
 import { getTaskForUser } from '@/lib/task-queries'
 import { TaskPageView } from '@/components/tasks/task-page-view'
 
@@ -24,12 +30,21 @@ export default async function TaskPage({ params }: TaskPageProps) {
     }
 
     const todayIso = toLocalIsoDate(new Date())
+    const groups = canChooseTaskGroup(user.role)
+        ? await prisma.group.findMany({
+              select: { id: true, name: true },
+              orderBy: { name: 'asc' },
+          })
+        : []
 
     return (
         <TaskPageView
             task={task}
             todayIso={todayIso}
             canCreateGroup={canCreateGroupTask(user.role)}
+            canChooseGroup={canChooseTaskGroup(user.role)}
+            canManagePoints={canManageTaskPoints(user.role)}
+            groups={groups}
         />
     )
 }

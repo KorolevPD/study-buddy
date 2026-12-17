@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { CalendarTask } from '@workspace/lib'
 
-const { routerMock, deleteTaskActionMock } = vi.hoisted(() => ({
+const { routerMock, deleteTaskActionMock, closeTaskActionMock } = vi.hoisted(() => ({
     routerMock: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() },
     deleteTaskActionMock: vi.fn(),
+    closeTaskActionMock: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
@@ -28,6 +29,7 @@ vi.mock('@remixicon/react', () => ({
 
 vi.mock('@/actions/task', () => ({
     deleteTaskAction: deleteTaskActionMock,
+    closeTaskAction: closeTaskActionMock,
     createTaskAction: vi.fn(),
     updateTaskAction: vi.fn(),
     updateTaskPeriodAction: vi.fn(),
@@ -208,5 +210,98 @@ describe('Полноценная страница задания', () => {
             screen.getByRole('button', { name: 'Закрыть панель ИИ-помощника' })
         )
         expect(routerMock.push).toHaveBeenCalledWith('/calendar')
+    })
+})
+
+
+describe('Закрытие задания и поинты на странице задачи (Issue #81)', () => {
+    it('должен показывать кнопку закрытия TEACHER/ADMIN для открытого задания с поинтами', async () => {
+        // Дано: преподаватель открыл групповое задание с поинтами
+        closeTaskActionMock.mockResolvedValue({ ok: true, message: 'Задание закрыто' })
+        render(
+            <TaskPageView
+                task={{
+                    ...TASK,
+                    groupId: 'g1',
+                    points: 150,
+                    status: 'OPEN',
+                    canClose: true,
+                }}
+                todayIso="2026-12-05"
+            />
+        )
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: видны поинты и статус, кнопка закрытия доступна
+        expect(screen.getByTestId('task-points')).toHaveTextContent('150 поинтов')
+        expect(screen.getByTestId('task-status')).toHaveTextContent('Открыта')
+        const closeButton = screen.getByRole('button', { name: 'Закрыть задание' })
+
+        // Когда: он нажимает закрытие
+        fireEvent.click(closeButton)
+
+        // Тогда: действие вызвано, статус обновился на «Закрыта», кнопка исчезла
+        await waitFor(() => expect(closeTaskActionMock).toHaveBeenCalledWith({ id: 't1' }))
+        await waitFor(() =>
+            expect(screen.getByTestId('task-status')).toHaveTextContent('Закрыта')
+        )
+        expect(
+            screen.queryByRole('button', { name: 'Закрыть задание' })
+        ).not.toBeInTheDocument()
+        expect(routerMock.refresh).toHaveBeenCalled()
+    })
+
+    it('не должен показывать кнопку закрытия студенту или для задания без поинтов', async () => {
+        // Дано: студент смотрит задание с поинтами и статусом закрытия
+        render(
+            <TaskPageView
+                task={{
+                    ...TASK,
+                    groupId: 'g1',
+                    points: 150,
+                    status: 'CLOSED',
+                    canClose: false,
+                    canEdit: false,
+                }}
+                todayIso="2026-12-05"
+            />
+        )
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: поинты и статус видны, кнопки закрытия и редактирования нет
+        expect(screen.getByTestId('task-points')).toHaveTextContent('150 поинтов')
+        expect(screen.getByTestId('task-status')).toHaveTextContent('Закрыта')
+        expect(
+            screen.queryByRole('button', { name: 'Закрыть задание' })
+        ).not.toBeInTheDocument()
+    })
+
+    it('должен показывать ошибку, если закрыть задание не удалось', async () => {
+        // Дано: сервер отклонил закрытие
+        closeTaskActionMock.mockResolvedValue({
+            ok: false,
+            formError: 'Задание уже закрыто или недоступно для закрытия',
+        })
+        render(
+            <TaskPageView
+                task={{
+                    ...TASK,
+                    groupId: 'g1',
+                    points: 150,
+                    status: 'OPEN',
+                    canClose: true,
+                }}
+                todayIso="2026-12-05"
+            />
+        )
+        await screen.findByText('Пока нет сообщений')
+
+        // Когда: преподаватель нажимает закрытие
+        fireEvent.click(screen.getByRole('button', { name: 'Закрыть задание' }))
+
+        // Тогда: показана понятная ошибка, кнопка остаётся
+        expect(
+            await screen.findByText('Задание уже закрыто или недоступно для закрытия')
+        ).toBeInTheDocument()
     })
 })

@@ -3,13 +3,18 @@
 import { revalidatePath } from 'next/cache'
 import {
     GROUP_TASK_MANAGER_ROLES,
+    POINT_RECIPIENT_ROLES,
     TASK_ATTACHMENT_MAX_COUNT,
     TASK_ATTACHMENT_TOTAL_MAX_SIZE_BYTES,
+    canChooseTaskGroup,
     canCreateGroupTask,
     canEditTask,
+    canManageTaskPoints,
+    closeTaskSchema,
     createTaskSchema,
     deleteTaskAttachmentSchema,
     deleteTaskSchema,
+    estimateTaskPointsSchema,
     fieldErrorsFromZod,
     parseIsoDate,
     taskRangeSchema,
@@ -19,6 +24,7 @@ import {
     validateTaskAttachmentSignature,
     type TaskListResult,
     type TaskMutationResult,
+    type TaskPointsEstimateResult,
     type TaskViewer,
 } from '@workspace/lib'
 import { getCurrentUser, type SessionUser } from '@/lib/auth'
@@ -29,6 +35,11 @@ import {
     recognitionErrorKind,
     recognizeImageText,
 } from '@/lib/ai/recognition'
+import {
+    estimateTaskPoints,
+    pointsEstimateErrorKind,
+} from '@/lib/ai/points-estimate'
+import { STORE_PRODUCTS } from '@/lib/store-products'
 
 const AUTH_ERROR = 'Требуется авторизация'
 const ACCESS_ERROR = 'Нет доступа к задаче'
@@ -36,6 +47,14 @@ const SAVE_ERROR = 'Не удалось сохранить задачу'
 const DELETE_ERROR = 'Не удалось удалить задачу'
 const LOAD_ERROR = 'Не удалось загрузить задачи'
 const RECOGNITION_CONFIG_ERROR = 'ИИ-помощник не настроен. Сообщите администратору.'
+const POINTS_CONFIG_ERROR = 'ИИ-помощник не настроен. Сообщите администратору.'
+const POINTS_PROVIDER_ERROR =
+    'Не удалось получить оценку поинтов. Попробуйте ещё раз или укажите поинты вручную.'
+const POINTS_ACCESS_ERROR = 'Только преподаватель или администратор может оценивать поинты'
+const GROUP_NOT_FOUND_ERROR = 'Группа не найдена'
+const CLOSE_ACCESS_ERROR = 'Недостаточно прав для закрытия задания'
+const CLOSE_UNAVAILABLE_ERROR = 'Задание уже закрыто или недоступно для закрытия'
+const CLOSE_ERROR = 'Не удалось закрыть задание'
 
 /** Метаданные вложения: байты (`data`) не возвращаются в UI. */
 const ATTACHMENT_SELECT = {
@@ -53,6 +72,8 @@ const TASK_SELECT = {
     description: true,
     startDate: true,
     endDate: true,
+    points: true,
+    status: true,
     attachments: {
         select: ATTACHMENT_SELECT,
         orderBy: { position: 'asc' as const },
@@ -100,16 +121,68 @@ function editScope(
     return { userId: user.id }
 }
 
-function groupIdFor(
+type GroupResolution =
+    | { ok: true; groupId: string | null | undefined }
+    | { ok: false; fieldErrors: Record<string, string> }
+
+/**
+ * Определяет группу задания (Issue #81).
+ *
+ * TEACHER/ADMIN могут выбрать любую существующую группу (`groupId`), а пустое
+ * значение означает личную задачу. HEADMAN по-прежнему может создать задание
+ * только для своей группы через `groupForAll`. Студент группу не задаёт.
+ */
+async function resolveGroupId(
     user: SessionUser,
-    groupForAll: boolean
-): string | null | undefined {
-    if (!canCreateGroupTask(user.role)) return undefined
-    return groupForAll && user.groupId ? user.groupId : null
+    data: { groupForAll: boolean; groupId?: string | null }
+): Promise<GroupResolution> {
+    if (canChooseTaskGroup(user.role)) {
+        if (data.groupId !== undefined) {
+            if (data.groupId === null) return { ok: true, groupId: null }
+            const group = await prisma.group.findUnique({
+                where: { id: data.groupId },
+                select: { id: true },
+            })
+            if (!group) {
+                return { ok: false, fieldErrors: { groupId: GROUP_NOT_FOUND_ERROR } }
+            }
+            return { ok: true, groupId: data.groupId }
+        }
+        // Совместимость со старым контрактом без явного groupId.
+        return {
+            ok: true,
+            groupId: data.groupForAll && user.groupId ? user.groupId : null,
+        }
+    }
+
+    if (canCreateGroupTask(user.role)) {
+        return {
+            ok: true,
+            groupId: data.groupForAll && user.groupId ? user.groupId : null,
+        }
+    }
+
+    return { ok: true, groupId: undefined }
+}
+
+/**
+ * Поинты может задавать только TEACHER/ADMIN и только для группового задания.
+ * Для личной задачи поинты сбрасываются в null (Issue #81).
+ */
+function pointsDataFor(
+    user: SessionUser,
+    points: number | null | undefined,
+    groupId: string | null | undefined
+): { points?: number | null } {
+    if (!canManageTaskPoints(user.role) || points === undefined) return {}
+    if (!groupId) return { points: null }
+    return { points }
 }
 
 function readFormValues(formData: FormData): Record<string, unknown> {
     const groupValue = formData.get('groupForAll')
+    const groupIdValue = formData.has('groupId') ? formData.get('groupId') : undefined
+    const pointsValue = formData.has('points') ? formData.get('points') : undefined
     return {
         id: formData.get('id') ?? undefined,
         title: formData.get('title') ?? '',
@@ -118,6 +191,12 @@ function readFormValues(formData: FormData): Record<string, unknown> {
         endDate: formData.get('endDate') ?? '',
         groupForAll:
             groupValue === 'true' || groupValue === 'on' || groupValue === '1',
+        ...(groupIdValue !== undefined
+            ? { groupId: typeof groupIdValue === 'string' ? groupIdValue : '' }
+            : {}),
+        ...(pointsValue !== undefined
+            ? { points: typeof pointsValue === 'string' ? pointsValue : '' }
+            : {}),
     }
 }
 
@@ -225,11 +304,16 @@ export async function createTaskAction(input: unknown): Promise<TaskMutationResu
     }
 
     try {
-        const groupId = groupIdFor(user, parsed.data.groupForAll)
+        const groupResolution = await resolveGroupId(user, parsed.data)
+        if (!groupResolution.ok) {
+            return { ok: false, fieldErrors: groupResolution.fieldErrors }
+        }
+        const groupId = groupResolution.groupId
         const task = await prisma.task.create({
             data: {
                 userId: user.id,
                 ...(groupId !== undefined ? { groupId } : {}),
+                ...pointsDataFor(user, parsed.data.points, groupId),
                 title: parsed.data.title,
                 description: normalizeDescription(parsed.data.description),
                 startDate: parseIsoDate(parsed.data.startDate),
@@ -269,7 +353,11 @@ export async function updateTaskAction(input: unknown): Promise<TaskMutationResu
     }
 
     try {
-        const groupId = groupIdFor(user, parsed.data.groupForAll)
+        const groupResolution = await resolveGroupId(user, parsed.data)
+        if (!groupResolution.ok) {
+            return { ok: false, fieldErrors: groupResolution.fieldErrors }
+        }
+        const groupId = groupResolution.groupId
 
         if (!formData) {
             // Совместимость с прежним контрактом без файлов: условие доступа
@@ -282,6 +370,7 @@ export async function updateTaskAction(input: unknown): Promise<TaskMutationResu
                     startDate: parseIsoDate(parsed.data.startDate),
                     endDate: parseIsoDate(parsed.data.endDate),
                     ...(groupId !== undefined ? { groupId } : {}),
+                    ...pointsDataFor(user, parsed.data.points, groupId),
                 },
             })
 
@@ -340,6 +429,7 @@ export async function updateTaskAction(input: unknown): Promise<TaskMutationResu
             startDate: parseIsoDate(parsed.data.startDate),
             endDate: parseIsoDate(parsed.data.endDate),
             ...(groupId !== undefined ? { groupId } : {}),
+            ...pointsDataFor(user, parsed.data.points, groupId),
         }
 
         const task =
@@ -541,6 +631,164 @@ export async function recognizeTaskImageAction(
                     ? 'Не удалось распознать текст на изображении. Попробуйте ещё раз.'
                     : (error as Error).message,
         }
+    }
+}
+
+/**
+ * ИИ-оценка поинтов задания (Issue #81): анализирует название и описание,
+ * ориентируется на стоимость товаров магазина и поинты существующих заданий.
+ * Возвращает предложенное число и обоснование; поле поинтов остаётся ручным.
+ */
+export async function estimateTaskPointsAction(
+    input: unknown
+): Promise<TaskPointsEstimateResult> {
+    const user = await getCurrentUser()
+    if (!user) {
+        return { ok: false, formError: AUTH_ERROR }
+    }
+    if (!canManageTaskPoints(user.role)) {
+        return { ok: false, formError: POINTS_ACCESS_ERROR }
+    }
+
+    const parsed = estimateTaskPointsSchema.safeParse(input)
+    if (!parsed.success) {
+        return {
+            ok: false,
+            formError:
+                parsed.error.issues[0]?.message ??
+                'Заполните название и описание задания',
+        }
+    }
+
+    let provider
+    try {
+        provider = getAIProvider()
+    } catch {
+        return { ok: false, formError: POINTS_CONFIG_ERROR }
+    }
+
+    try {
+        const existingTasks = await prisma.task.findMany({
+            where: { points: { gt: 0 } },
+            select: { title: true, points: true },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+        })
+
+        const result = await estimateTaskPoints({
+            userId: user.id,
+            title: parsed.data.title,
+            description: parsed.data.description,
+            storeProducts: STORE_PRODUCTS,
+            existingTasks: existingTasks
+                .filter((task): task is { title: string; points: number } =>
+                    typeof task.points === 'number' && task.points > 0
+                )
+                .map((task) => ({ title: task.title, points: task.points })),
+            provider,
+        })
+
+        return { ok: true, points: result.points, reasoning: result.reasoning }
+    } catch (error) {
+        const kind = pointsEstimateErrorKind(error)
+        if (kind === 'provider_error') {
+            return { ok: false, formError: POINTS_PROVIDER_ERROR }
+        }
+        return { ok: false, formError: (error as Error).message }
+    }
+}
+
+/**
+ * Закрытие группового задания с поинтами (Issue #81): TEACHER/ADMIN переводит
+ * задание в статус CLOSED и начисляет поинты всем STUDENT/HEADMAN группы.
+ * Поинты доступны сразу. Повторное закрытие отклоняется атомарным условием
+ * `status = OPEN` и уникальностью `PointTransaction(taskId, userId)`.
+ */
+export async function closeTaskAction(input: unknown): Promise<TaskMutationResult> {
+    const user = await getCurrentUser()
+    if (!user) {
+        return { ok: false, formError: AUTH_ERROR }
+    }
+    if (!canManageTaskPoints(user.role)) {
+        return { ok: false, formError: CLOSE_ACCESS_ERROR }
+    }
+
+    const parsed = closeTaskSchema.safeParse(input)
+    if (!parsed.success) {
+        return { ok: false, fieldErrors: fieldErrorsFromZod(parsed.error) }
+    }
+
+    try {
+        const now = new Date()
+        const result = await prisma.$transaction(async (transaction) => {
+            const { count } = await transaction.task.updateMany({
+                where: {
+                    id: parsed.data.id,
+                    groupId: { not: null },
+                    points: { gt: 0 },
+                    status: 'OPEN',
+                },
+                data: { status: 'CLOSED', closedAt: now },
+            })
+            if (count === 0) {
+                return { ok: false as const, formError: CLOSE_UNAVAILABLE_ERROR }
+            }
+
+            const task = await transaction.task.findUnique({
+                where: { id: parsed.data.id },
+                select: { id: true, groupId: true, points: true },
+            })
+            if (!task || !task.groupId || !task.points || task.points <= 0) {
+                return { ok: false as const, formError: CLOSE_UNAVAILABLE_ERROR }
+            }
+
+            const points = task.points
+            const recipients = await transaction.user.findMany({
+                where: {
+                    groupId: task.groupId,
+                    role: { in: [...POINT_RECIPIENT_ROLES] },
+                },
+                select: { id: true },
+            })
+
+            if (recipients.length > 0) {
+                const recipientIds = recipients.map((recipient) => recipient.id)
+                await transaction.pointTransaction.createMany({
+                    data: recipientIds.map((userId) => ({
+                        userId,
+                        taskId: task.id,
+                        amount: points,
+                        availableAt: now,
+                    })),
+                })
+                await transaction.user.updateMany({
+                    where: { id: { in: recipientIds } },
+                    data: { pointsBalance: { increment: points } },
+                })
+            }
+
+            return {
+                ok: true as const,
+                message:
+                    recipients.length > 0
+                        ? `Задание закрыто. Поинты начислены: ${recipients.length}`
+                        : 'Задание закрыто',
+            }
+        })
+
+        if (!result.ok) {
+            return result
+        }
+
+        revalidatePath('/calendar')
+        revalidatePath(`/tasks/${parsed.data.id}`)
+        revalidatePath('/dashboard')
+        revalidatePath('/profile')
+        revalidatePath('/store')
+        revalidatePath('/teacher')
+        return { ok: true, message: result.message }
+    } catch {
+        return { ok: false, formError: CLOSE_ERROR }
     }
 }
 

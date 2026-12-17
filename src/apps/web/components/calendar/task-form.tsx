@@ -5,6 +5,8 @@ import { useForm } from 'react-hook-form'
 import {
     TASK_ATTACHMENT_MAX_COUNT,
     TASK_DESCRIPTION_MAX_LENGTH,
+    TASK_POINTS_MAX,
+    TASK_POINTS_MIN,
     createTaskSchema,
     validateTaskAttachmentBatch,
     type CalendarTask,
@@ -26,6 +28,7 @@ import { Textarea } from '@workspace/ui/components/textarea'
 import {
     createTaskAction,
     deleteTaskAttachmentAction,
+    estimateTaskPointsAction,
     recognizeTaskImageAction,
     updateTaskAction,
 } from '@/actions/task'
@@ -45,6 +48,12 @@ export interface TaskFormProps {
     todayIso: string
     /** Показывать ли переключатель «Для всей группы» (TEACHER/HEADMAN/ADMIN). */
     canCreateGroup?: boolean
+    /** Может ли пользователь выбрать любую группу для задания (TEACHER/ADMIN, Issue #81). */
+    canChooseGroup?: boolean
+    /** Может ли пользователь назначать поинты и запускать ИИ-оценку (Issue #81). */
+    canManagePoints?: boolean
+    /** Список всех учебных групп для выбора TEACHER/ADMIN (Issue #81). */
+    groups?: readonly { id: string; name: string }[]
     onClose: () => void
     onSaved: (task: CalendarTask) => void
     /** Текст кнопки отмены. */
@@ -84,6 +93,9 @@ export function TaskForm({
     defaultDate,
     todayIso,
     canCreateGroup = false,
+    canChooseGroup = false,
+    canManagePoints = false,
+    groups = [],
     onClose,
     onSaved,
     cancelLabel = 'Отмена',
@@ -93,6 +105,9 @@ export function TaskForm({
     const [recognitionError, setRecognitionError] = useState<string>()
     const [recognitionWarning, setRecognitionWarning] = useState<string>()
     const [isRecognizing, setIsRecognizing] = useState(false)
+    const [pointsError, setPointsError] = useState<string>()
+    const [pointsReasoning, setPointsReasoning] = useState<string>()
+    const [isEstimatingPoints, setIsEstimatingPoints] = useState(false)
     const [existingAttachments, setExistingAttachments] = useState<TaskAttachmentMeta[]>(
         () => task?.attachments ?? []
     )
@@ -106,6 +121,8 @@ export function TaskForm({
             startDate: task?.startDate ?? defaultDate ?? todayIso,
             endDate: task?.endDate ?? defaultDate ?? todayIso,
             groupForAll: Boolean(task?.groupId),
+            groupId: task?.groupId ?? '',
+            points: task?.points ?? undefined,
         }),
         [task, defaultDate, todayIso]
     )
@@ -128,6 +145,8 @@ export function TaskForm({
         setAttachmentError(undefined)
         setRecognitionError(undefined)
         setRecognitionWarning(undefined)
+        setPointsError(undefined)
+        setPointsReasoning(undefined)
         setExistingAttachments(task?.attachments ?? [])
         setNewFiles([])
         reset(defaultValues)
@@ -185,6 +204,34 @@ export function TaskForm({
             }
         } finally {
             setIsRecognizing(false)
+        }
+    }
+
+    async function handleEstimatePoints() {
+        setPointsError(undefined)
+        setIsEstimatingPoints(true)
+
+        try {
+            const title = (getValues('title') ?? '').trim()
+            const description = (getValues('description') ?? '').trim()
+            if (title.length === 0) {
+                setPointsError('Укажите название задания перед ИИ-оценкой')
+                return
+            }
+
+            const result = await estimateTaskPointsAction({ title, description })
+            if (!result.ok) {
+                setPointsError(result.formError)
+                return
+            }
+
+            setPointsReasoning(result.reasoning)
+            setValue('points', result.points, {
+                shouldValidate: true,
+                shouldDirty: true,
+            })
+        } finally {
+            setIsEstimatingPoints(false)
         }
     }
 
@@ -250,7 +297,20 @@ export function TaskForm({
         formData.append('description', values.description ?? '')
         formData.append('startDate', values.startDate)
         formData.append('endDate', values.endDate)
-        if (values.groupForAll) formData.append('groupForAll', 'true')
+        if (canChooseGroup) {
+            formData.append('groupId', values.groupId ?? '')
+        } else if (values.groupForAll) {
+            formData.append('groupForAll', 'true')
+        }
+        if (canManagePoints) {
+            const pointsValue = values.points
+            formData.append(
+                'points',
+                pointsValue === null || pointsValue === undefined
+                    ? ''
+                    : String(pointsValue)
+            )
+        }
         for (const entry of newFiles) formData.append('attachments', entry.file)
 
         const result =
@@ -272,6 +332,8 @@ export function TaskForm({
     const descriptionError = getFieldErrorMessage(errors, 'description')
     const startDateError = getFieldErrorMessage(errors, 'startDate')
     const endDateError = getFieldErrorMessage(errors, 'endDate')
+    const groupIdError = getFieldErrorMessage(errors, 'groupId')
+    const pointsFieldError = getFieldErrorMessage(errors, 'points')
     const totalAttachmentCount = existingAttachments.length + newFiles.length
     const attachmentHintId = 'task-attachments-hint'
     const attachmentErrorId = 'task-attachments-error'
@@ -337,7 +399,31 @@ export function TaskForm({
                     </Field>
                 </div>
 
-                {canCreateGroup ? (
+                {canChooseGroup ? (
+                    <Field data-invalid={Boolean(errors.groupId)}>
+                        <FieldLabel htmlFor="task-group">Группа</FieldLabel>
+                        <select
+                            id="task-group"
+                            aria-invalid={Boolean(errors.groupId)}
+                            aria-describedby={
+                                groupIdError ? 'task-group-error' : undefined
+                            }
+                            className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                            {...register('groupId')}
+                        >
+                            <option value="">Личная задача</option>
+                            {groups.map((group) => (
+                                <option key={group.id} value={group.id}>
+                                    {group.name}
+                                </option>
+                            ))}
+                        </select>
+                        <FieldDescription>
+                            Выберите любую учебную группу или оставьте личную задачу.
+                        </FieldDescription>
+                        <FieldError id="task-group-error">{groupIdError}</FieldError>
+                    </Field>
+                ) : canCreateGroup ? (
                     <Field orientation="horizontal">
                         <input
                             id="task-group-for-all"
@@ -351,6 +437,61 @@ export function TaskForm({
                                 Задание и изображения увидят все студенты вашей группы.
                             </FieldDescription>
                         </div>
+                    </Field>
+                ) : null}
+
+                {canManagePoints ? (
+                    <Field data-invalid={Boolean(pointsFieldError || pointsError)}>
+                        <FieldLabel htmlFor="task-points">Поинты за задание</FieldLabel>
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                            <Input
+                                id="task-points"
+                                type="number"
+                                min={TASK_POINTS_MIN}
+                                max={TASK_POINTS_MAX}
+                                step={1}
+                                inputMode="numeric"
+                                aria-invalid={Boolean(pointsFieldError || pointsError)}
+                                aria-describedby={
+                                    pointsFieldError
+                                        ? 'task-points-error'
+                                        : 'task-points-ai-error'
+                                }
+                                {...register('points')}
+                            />
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={isEstimatingPoints}
+                                onClick={() => void handleEstimatePoints()}
+                            >
+                                {isEstimatingPoints
+                                    ? 'Оцениваем…'
+                                    : 'Оценить поинты с ИИ'}
+                            </Button>
+                        </div>
+                        <FieldDescription>
+                            Укажите целое число поинтов для группового задания. ИИ
+                            предложит оценку с обоснованием, её можно изменить перед
+                            сохранением.
+                        </FieldDescription>
+                        <FieldError id="task-points-error">{pointsFieldError}</FieldError>
+                        {pointsError ? (
+                            <Alert
+                                id="task-points-ai-error"
+                                variant="destructive"
+                                className="border-destructive/30 bg-destructive/10"
+                            >
+                                <AlertDescription>{pointsError}</AlertDescription>
+                            </Alert>
+                        ) : null}
+                        {pointsReasoning ? (
+                            <Alert data-testid="ai-points-reasoning">
+                                <AlertDescription>
+                                    Предложение ИИ: {pointsReasoning}
+                                </AlertDescription>
+                            </Alert>
+                        ) : null}
                     </Field>
                 ) : null}
 

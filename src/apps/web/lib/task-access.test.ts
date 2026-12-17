@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+    canChooseTaskGroup,
+    canCloseTaskWithPoints,
     canCreateGroupTask,
     canEditTask,
+    canManageTaskPoints,
     canViewTask,
     taskVisibilityWhere,
     type TaskViewer,
@@ -76,5 +79,29 @@ describe('Доступ к заданиям (Issue #59)', () => {
         expect(taskVisibilityWhere(STUDENT)).toEqual({
             OR: [{ userId: 's1' }, { groupId: 'g1' }],
         })
+    })
+})
+
+
+describe('Поинты и закрытие задания (Issue #81)', () => {
+    it('должен разрешать выбирать любую группу и назначать поинты только TEACHER/ADMIN', () => {
+        expect(canChooseTaskGroup('TEACHER')).toBe(true)
+        expect(canChooseTaskGroup('ADMIN')).toBe(true)
+        expect(canChooseTaskGroup('HEADMAN')).toBe(false)
+        expect(canChooseTaskGroup('STUDENT')).toBe(false)
+        expect(canManageTaskPoints('TEACHER')).toBe(true)
+        expect(canManageTaskPoints('STUDENT')).toBe(false)
+    })
+
+    it('должен разрешать закрытие с поинтами только TEACHER/ADMIN для открытого группового задания с поинтами', () => {
+        const groupTask = { userId: 't1', groupId: 'g1', points: 100, status: 'OPEN' as const }
+        expect(canCloseTaskWithPoints(TEACHER, groupTask)).toBe(true)
+        expect(canCloseTaskWithPoints(ADMIN, groupTask)).toBe(true)
+        expect(canCloseTaskWithPoints(STUDENT, groupTask)).toBe(false)
+        expect(canCloseTaskWithPoints(HEADMAN, groupTask)).toBe(false)
+        expect(canCloseTaskWithPoints(TEACHER, { ...groupTask, groupId: null })).toBe(false)
+        expect(canCloseTaskWithPoints(TEACHER, { ...groupTask, points: null })).toBe(false)
+        expect(canCloseTaskWithPoints(TEACHER, { ...groupTask, points: 0 })).toBe(false)
+        expect(canCloseTaskWithPoints(TEACHER, { ...groupTask, status: 'CLOSED' })).toBe(false)
     })
 })
