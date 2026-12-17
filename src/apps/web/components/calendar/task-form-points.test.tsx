@@ -65,6 +65,13 @@ function fillBasics() {
     })
 }
 
+async function chooseGroup(name: string) {
+    fireEvent.click(screen.getByRole('combobox', { name: 'Группа' }))
+    const option = await screen.findByRole('option', { name })
+    fireEvent.pointerDown(option)
+    fireEvent.click(option)
+}
+
 beforeEach(() => {
     vi.clearAllMocks()
     createTaskActionMock.mockResolvedValue({ ok: true, task: SAVED_TASK })
@@ -78,9 +85,7 @@ describe('Поинты и выбор группы в форме задания (
 
         // Когда: он выбирает группу ПИ-202, указывает 250 поинтов и сохраняет
         fillBasics()
-        fireEvent.change(screen.getByLabelText('Группа'), {
-            target: { value: 'g2' },
-        })
+        await chooseGroup('ПИ-202')
         fireEvent.change(screen.getByLabelText('Поинты за задание'), {
             target: { value: '250' },
         })
@@ -102,9 +107,7 @@ describe('Поинты и выбор группы в форме задания (
         })
         renderForm()
         fillBasics()
-        fireEvent.change(screen.getByLabelText('Группа'), {
-            target: { value: 'g2' },
-        })
+        await chooseGroup('ПИ-202')
 
         // Когда: преподаватель нажимает кнопку ИИ-оценки
         fireEvent.click(screen.getByRole('button', { name: 'Оценить поинты с ИИ' }))
@@ -131,9 +134,7 @@ describe('Поинты и выбор группы в форме задания (
         })
         renderForm()
         fillBasics()
-        fireEvent.change(screen.getByLabelText('Группа'), {
-            target: { value: 'g2' },
-        })
+        await chooseGroup('ПИ-202')
         fireEvent.click(screen.getByRole('button', { name: 'Оценить поинты с ИИ' }))
         await waitFor(() =>
             expect(screen.getByLabelText('Поинты за задание')).toHaveValue(250)
@@ -159,9 +160,7 @@ describe('Поинты и выбор группы в форме задания (
         })
         renderForm()
         fillBasics()
-        fireEvent.change(screen.getByLabelText('Группа'), {
-            target: { value: 'g2' },
-        })
+        await chooseGroup('ПИ-202')
         fireEvent.change(screen.getByLabelText('Поинты за задание'), {
             target: { value: '120' },
         })

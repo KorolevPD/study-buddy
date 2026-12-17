@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import {
     TASK_ATTACHMENT_MAX_COUNT,
     TASK_DESCRIPTION_MAX_LENGTH,
@@ -24,6 +24,13 @@ import {
     FieldLabel,
 } from '@workspace/ui/components/field'
 import { Input } from '@workspace/ui/components/input'
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@workspace/ui/components/select'
 import { Textarea } from '@workspace/ui/components/textarea'
 import {
     createTaskAction,
@@ -129,6 +136,7 @@ export function TaskForm({
 
     const {
         register,
+        control,
         handleSubmit,
         reset,
         setError,
@@ -402,22 +410,46 @@ export function TaskForm({
                 {canChooseGroup ? (
                     <Field data-invalid={Boolean(errors.groupId)}>
                         <FieldLabel htmlFor="task-group">Группа</FieldLabel>
-                        <select
-                            id="task-group"
-                            aria-invalid={Boolean(errors.groupId)}
-                            aria-describedby={
-                                groupIdError ? 'task-group-error' : undefined
-                            }
-                            className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-                            {...register('groupId')}
-                        >
-                            <option value="">Личная задача</option>
-                            {groups.map((group) => (
-                                <option key={group.id} value={group.id}>
-                                    {group.name}
-                                </option>
-                            ))}
-                        </select>
+                        <Controller
+                            control={control}
+                            name="groupId"
+                            render={({ field }) => (
+                                <Select
+                                    value={field.value ? field.value : null}
+                                    onValueChange={(value) => field.onChange(value ?? '')}
+                                    items={[
+                                        { value: null, label: 'Личная задача' },
+                                        ...groups.map((group) => ({
+                                            value: group.id,
+                                            label: group.name,
+                                        })),
+                                    ]}
+                                >
+                                    <SelectTrigger
+                                        id="task-group"
+                                        className="w-full"
+                                        aria-label="Группа"
+                                        aria-invalid={Boolean(errors.groupId)}
+                                        aria-describedby={
+                                            groupIdError ? 'task-group-error' : undefined
+                                        }
+                                        onBlur={field.onBlur}
+                                    >
+                                        <SelectValue placeholder="Личная задача" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={null}>
+                                            Личная задача
+                                        </SelectItem>
+                                        {groups.map((group) => (
+                                            <SelectItem key={group.id} value={group.id}>
+                                                {group.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        />
                         <FieldDescription>
                             Выберите любую учебную группу или оставьте личную задачу.
                         </FieldDescription>
