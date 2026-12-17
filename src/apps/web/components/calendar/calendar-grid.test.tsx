@@ -479,6 +479,136 @@ describe('Мобильный вид ячейки дня', () => {
     })
 })
 
+describe('Десктопный масштаб календаря', () => {
+    /** Значение CSS-переменной `--week-row-height` строки недели. */
+    function rowHeightVar(row: HTMLElement): string {
+        return row.style.getPropertyValue('--week-row-height').replace(/\s+/g, ' ')
+    }
+
+    /** Минимальная высота строки (px) из значения вида `max(Npx, …)`. */
+    function minRowHeight(row: HTMLElement): number {
+        const match = /^max\((\d+)px/.exec(rowHeightVar(row))
+        return match ? Number(match[1]) : Number.NaN
+    }
+
+    it('должен делать строку недели не ниже 128px', () => {
+        // Дано/Когда: открыт декабрь 2026 без задач
+        const { container } = renderGrid()
+
+        // Тогда: высота каждой недели — не менее 128px (было 96px)
+        const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-week-row]'))
+        expect(rows.length).toBeGreaterThan(0)
+        for (const row of rows) {
+            expect(minRowHeight(row)).toBeGreaterThanOrEqual(128)
+        }
+    })
+
+    it('должен растягивать сетку месяца не менее чем на 70% высоты видимой области', () => {
+        // Дано/Когда: открыт декабрь 2026 (шесть строк недель, как и всегда в сетке)
+        const { container } = renderGrid([SINGLE_TASK])
+
+        // Тогда: строка недели стремится к 75% высоты видимой области (svh),
+        //        поделённым на число недель за вычетом заголовка дней недели
+        const row = container.querySelector<HTMLElement>('[data-week-row]') as HTMLElement
+        expect(rowHeightVar(row)).toBe('max(128px, calc((75svh - 36px) / 6))')
+    })
+
+    it('должен растягивать строку недели под шесть пересекающихся дорожек', () => {
+        // Дано: шесть задач на один и тот же день одной недели
+        const tasks = Array.from({ length: 6 }, (_, index) =>
+            dayTask(`stack-${index}`, `Задача ${index}`, '2026-12-04')
+        )
+        const { container } = renderGrid(tasks)
+
+        // Когда: читается высота первой недели
+        const row = container.querySelector<HTMLElement>('[data-week-row]') as HTMLElement
+
+        // Тогда: строка выросла под все шесть дорожек и остаётся выше минимума
+        expect(minRowHeight(row)).toBeGreaterThanOrEqual(6 * 36)
+        expect(minRowHeight(row)).toBeGreaterThan(128)
+
+        // Тогда: у каждой задачи своя дорожка
+        const segments = Array.from(row.querySelectorAll<HTMLElement>('[data-task-id]'))
+        expect(segments).toHaveLength(6)
+        expect(new Set(segments.map((segment) => segment.getAttribute('data-lane'))).size).toBe(6)
+
+        // Тогда: дорожки идут с шагом не меньше 36px, отрезки высотой 28px не перекрываются
+        const tops = segments
+            .map((segment) => Number.parseInt(segment.style.top, 10))
+            .sort((left, right) => left - right)
+        for (let index = 1; index < tops.length; index += 1) {
+            const previous = tops[index - 1] ?? 0
+            const current = tops[index] ?? 0
+            expect(current - previous).toBeGreaterThanOrEqual(36)
+        }
+    })
+
+    it('должен делать отрезок задачи высотой 28px со шрифтом названия 14px', () => {
+        // Дано/Когда: на календаре есть задача на 4 декабря
+        const { container } = renderGrid([SINGLE_TASK])
+
+        // Тогда: отрезок выше прежнего (h-7 = 28px), название крупнее (text-sm = 14px)
+        const segment = container.querySelector('[data-task-id="t1"]') as HTMLElement
+        expect(segment).toHaveClass('h-7')
+        expect(segment).toHaveClass('text-sm')
+    })
+
+    it('должен делать зоны растягивания краёв шириной не менее 8px', () => {
+        // Дано/Когда: отрисован отрезок задачи
+        renderGrid([SINGLE_TASK])
+
+        // Тогда: левый и правый край имеют зону захвата 8px (w-2), а не 6px
+        const start = screen.getByRole('button', {
+            name: 'Изменить дату начала задачи «Одна задача»',
+        })
+        const end = screen.getByRole('button', {
+            name: 'Изменить дату окончания задачи «Одна задача»',
+        })
+        expect(start).toHaveClass('w-2')
+        expect(end).toHaveClass('w-2')
+    })
+
+    it('должен увеличивать шрифт чисел дней и заголовков дней недели до 14px', () => {
+        // Дано/Когда: открыт декабрь 2026
+        const { container } = renderGrid()
+
+        // Тогда: заголовок дня недели крупнее на десктопе (md:text-sm = 14px)
+        expect(screen.getByText('Пн')).toHaveClass('md:text-sm')
+
+        // Тогда: число дня тоже крупнее, а кружок дня — больше
+        const day = container.querySelector('[data-day="2026-12-04"]') as HTMLElement
+        const dayNumber = day.firstElementChild?.firstElementChild as HTMLElement
+        expect(dayNumber).toHaveClass('md:text-sm')
+        expect(dayNumber).toHaveClass('md:size-7')
+    })
+
+    it('должен оставлять на отрезке только название задачи и бейдж «Г»', () => {
+        // Дано: групповое задание на 4 декабря
+        const groupTask: CalendarTask = { ...SINGLE_TASK, id: 'g1', groupId: 'grp' }
+        const { container } = renderGrid([groupTask])
+
+        // Когда: читается текстовое содержимое отрезка
+        const segment = container.querySelector('[data-task-id="g1"]') as HTMLElement
+
+        // Тогда: новых данных нет — только название и бейдж «Г»
+        expect(segment.textContent?.replace(/\s+/g, '')).toBe('ГОдназадача')
+    })
+
+    it('должен сохранять компактную мобильную ячейку с точками-индикаторами', () => {
+        // Дано: задача на 4 декабря
+        const { container } = renderGrid([SINGLE_TASK])
+
+        // Тогда: мобильная ячейка осталась прежней высоты (min-h-16) со шрифтом 12px
+        const day = container.querySelector('[data-day="2026-12-04"]') as HTMLElement
+        expect(day).toHaveClass('min-h-16')
+        const dayNumber = day.firstElementChild?.firstElementChild as HTMLElement
+        expect(dayNumber).toHaveClass('text-xs')
+
+        // Тогда: мобильные точки-индикаторы на месте
+        expect(day.querySelector('[data-mobile-indicators]')).not.toBeNull()
+    })
+})
+
 describe('Перетаскивание и растягивание задач', () => {
     it('должен сдвигать обе даты задачи на одинаковое число дней', () => {
         // Дано: задача со среды 2 декабря по воскресенье 6 декабря

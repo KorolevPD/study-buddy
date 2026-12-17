@@ -110,4 +110,13 @@ describe('Страница /calendar: открытие на выбранном �
             'true'
         )
     })
+
+    it('должен разворачивать календарь на всю ширину области контента', async () => {
+        // Дано/Когда: открывается /calendar на десктопе
+        const ui = await CalendarPage()
+        render(ui)
+
+        // Тогда: страница помечена `data-calendar-wide`, чтобы AppShell снял `max-w-5xl`
+        expect(document.querySelector('[data-calendar-wide]')).not.toBeNull()
+    })
 })

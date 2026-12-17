@@ -1,155 +1,230 @@
-import { describe, expect, it } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-import { StoreCatalog } from './store-catalog'
+const { redeemMock, refreshMock } = vi.hoisted(() => ({
+    redeemMock: vi.fn(),
+    refreshMock: vi.fn(),
+}))
+
+vi.mock('next/navigation', () => ({
+    useRouter: () => ({ refresh: refreshMock, push: vi.fn(), replace: vi.fn() }),
+}))
+vi.mock('@/actions/store', () => ({ redeemItemAction: redeemMock }))
+
+import { StoreCatalog, type StoreProduct, type StoreRedemption } from './store-catalog'
+
+const ITEMS: StoreProduct[] = [
+    { id: 'stickers', title: 'Стикерпак Study-Buddy', description: null, cost: 150 },
+    { id: 'mug', title: 'Термокружка', description: null, cost: 500 },
+]
+
+const REDEMPTIONS: StoreRedemption[] = [
+    {
+        id: 'r1',
+        itemTitle: 'Стикерпак Study-Buddy',
+        cost: 150,
+        promocode: 'ABCD1234',
+        createdAtLabel: '10 декабря 2026',
+        qrDataUrl: 'data:image/png;base64,QR1',
+    },
+]
+
+const SUCCESS = {
+    ok: true as const,
+    redemption: {
+        id: 'r-new',
+        itemId: 'stickers',
+        itemTitle: 'Стикерпак Study-Buddy',
+        cost: 150,
+        promocode: 'NEW12345',
+        createdAt: '2026-12-17T10:00:00.000Z',
+        qrDataUrl: 'data:image/png;base64,NEW',
+    },
+}
+
+let writeText: ReturnType<typeof vi.fn>
+
+beforeEach(() => {
+    vi.clearAllMocks()
+    // Base UI (диалоги) использует ResizeObserver/matchMedia — их нет в jsdom.
+    vi.stubGlobal(
+        'ResizeObserver',
+        class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        }
+    )
+    vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockImplementation((query: string) => ({
+            matches: false,
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        }))
+    )
+    writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+    })
+})
+
+afterEach(() => {
+    vi.unstubAllGlobals()
+})
 
 describe('Каталог магазина', () => {
-    it('должен показывать заголовок «КАТАЛОГ» между иконкой меню и иконкой корзины', () => {
+    it('должен показывать кнопку «Получить» вместо корзины и «Добавить в корзину»', () => {
         // Дано/Когда: открыт каталог магазина
-        render(<StoreCatalog pointsBalance={150} />)
+        render(<StoreCatalog pointsBalance={0} items={ITEMS} redemptions={[]} />)
 
-        // Тогда: по центру шапки — заголовок «КАТАЛОГ» белыми заглавными буквами
-        const heading = screen.getByRole('heading', { name: 'КАТАЛОГ' })
-        expect(heading).toBeInTheDocument()
-        expect(heading).toHaveClass('text-foreground')
-
-        // Тогда: слева — декоративная иконка меню, справа — лаймовая иконка корзины
-        expect(screen.getByTestId('store-menu-icon')).toBeInTheDocument()
-        expect(screen.getByTestId('store-cart-icon')).toHaveClass('text-primary')
+        // Тогда: иконки корзины нет, у каждого товара — кнопка «Получить»
+        expect(screen.queryByTestId('store-cart-icon')).toBeNull()
+        expect(
+            screen.queryByRole('button', { name: 'Добавить в корзину' })
+        ).toBeNull()
+        expect(screen.getAllByRole('button', { name: 'Получить' })).toHaveLength(
+            ITEMS.length
+        )
     })
 
-    it('должен следовать активной теме: без принудительного тёмного класса, с лаймовой обводкой', () => {
-        // Дано/Когда: открыт каталог магазина
-        render(<StoreCatalog pointsBalance={0} />)
+    it('должен блокировать кнопку и объяснять нехватку поинтов', () => {
+        // Дано: баланс 200, товар «Термокружка» стоит 500
+        render(<StoreCatalog pointsBalance={200} items={ITEMS} redemptions={[]} />)
 
-        // Тогда: принудительный класс `dark` снят, цвета берутся из токенов темы,
-        //         у контейнера лаймовая обводка и прежнее скругление
-        const container = screen.getByTestId('store-catalog')
-        expect(container).not.toHaveClass('dark')
-        expect(container).toHaveClass('rounded-[1.75rem]')
-        expect(container).toHaveClass('border-primary/30')
-        expect(container).toHaveClass('ring-primary/10')
+        // Когда: студент смотрит на дорогой товар
+        const mugCard = screen
+            .getAllByRole('listitem')
+            .find((item) => within(item).queryByText('Термокружка')) as HTMLElement
+        const button = within(mugCard).getByRole('button', { name: 'Получить' })
+
+        // Тогда: кнопка неактивна и рядом указана причина
+        expect(button).toBeDisabled()
+        expect(screen.getByTestId('store-insufficient-mug')).toHaveTextContent(
+            'Недостаточно поинтов'
+        )
+        expect(button).toHaveAttribute('aria-describedby', 'store-hint-mug')
     })
 
-    it('должен окружать каталог мягким лаймовым свечением с усилением в светлой теме', () => {
-        // Дано/Когда: открыт каталог магазина
-        render(<StoreCatalog pointsBalance={0} />)
+    it('должен открывать диалог подтверждения с названием и стоимостью', () => {
+        // Дано: баланса хватает на стикерпак
+        render(<StoreCatalog pointsBalance={200} items={ITEMS} redemptions={[]} />)
 
-        // Тогда: позади контейнера есть размытый лаймовый слой,
-        //         в светлой теме он ярче (`bg-primary/30`), в тёмной — прежний (`dark:bg-primary/15`)
-        const glow = screen.getByTestId('window-glow')
-        expect(glow).toHaveClass('bg-primary/30')
-        expect(glow).toHaveClass('dark:bg-primary/15')
-        expect(glow).toHaveClass('blur-2xl')
+        // Когда: студент нажимает «Получить» у доступного товара
+        fireEvent.click(screen.getAllByRole('button', { name: 'Получить' })[0] as HTMLElement)
+
+        // Тогда: открыт диалог с названием и стоимостью
+        const dialog = screen.getByRole('alertdialog')
+        expect(within(dialog).getByText('Получить товар?')).toBeInTheDocument()
+        expect(within(dialog).getByText(/Стикерпак Study-Buddy/)).toBeInTheDocument()
+        expect(within(dialog).getByText(/150 поинтов/)).toBeInTheDocument()
     })
 
-    it('должен делать карточки и строку баланса серыми, а лаймовый текст — контрастным в светлой теме', () => {
-        // Дано/Когда: открыт каталог магазина
-        const { container } = render(<StoreCatalog pointsBalance={500} />)
+    it('не должен менять данные при отмене подтверждения', () => {
+        // Дано: открыт диалог подтверждения
+        render(<StoreCatalog pointsBalance={200} items={ITEMS} redemptions={[]} />)
+        fireEvent.click(screen.getAllByRole('button', { name: 'Получить' })[0] as HTMLElement)
+        const dialog = screen.getByRole('alertdialog')
 
-        // Тогда: карточки товаров и строка «Ваш баланс» — серые (`bg-muted`)
-        const card = screen.getAllByRole('listitem')[0]?.querySelector('article')
-        expect(card).toHaveClass('bg-muted')
-        expect(container.querySelector('.bg-muted')).not.toBeNull()
+        // Когда: студент нажимает «Отмена»
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }))
 
-        // Тогда: лаймовый текст контрастный — тёмно-зелёный в светлой теме, лаймовый в тёмной
-        const balance = screen.getByTestId('store-points-balance')
-        expect(balance).toHaveClass('text-primary-foreground')
-        expect(balance).toHaveClass('dark:text-primary')
+        // Тогда: диалог закрыт, получения не было
+        expect(screen.queryByRole('alertdialog')).toBeNull()
+        expect(redeemMock).not.toHaveBeenCalled()
     })
 
-    it('должен инвертировать цвета заглушек фото относительно тёмной темы через токены темы', () => {
-        // Дано/Когда: открыт каталог магазина в светлой теме
-        render(<StoreCatalog pointsBalance={0} />)
+    it('должен показывать промокод в виде QR-кода и текста после подтверждения', async () => {
+        // Дано: сервер успешно выдал награду
+        redeemMock.mockResolvedValue(SUCCESS)
+        render(<StoreCatalog pointsBalance={200} items={ITEMS} redemptions={[]} />)
+        fireEvent.click(screen.getAllByRole('button', { name: 'Получить' })[0] as HTMLElement)
+        const confirm = screen.getByRole('alertdialog')
 
-        // Тогда: блок заглушки больше не заперт в тёмной теме и берёт цвета из токенов —
-        //         фон следует `--card`, иконка — `--muted-foreground`, то есть светлый в светлой теме
-        const placeholder = screen.getAllByTestId('store-image-placeholder')[0]
-        const frame = placeholder?.parentElement
-        expect(frame).toHaveAttribute('aria-hidden', 'true')
-        expect(frame).toHaveClass('bg-card')
-        expect(frame).toHaveClass('text-muted-foreground')
-        expect(screen.getByTestId('store-catalog')).not.toHaveClass('dark')
+        // Когда: студент подтверждает получение
+        fireEvent.click(within(confirm).getByRole('button', { name: 'Получить' }))
+
+        // Тогда: вызван Server Action с itemId и requestId
+        await waitFor(() => expect(redeemMock).toHaveBeenCalledTimes(1))
+        expect(redeemMock.mock.calls[0]?.[0]).toMatchObject({ itemId: 'stickers' })
+        expect(typeof redeemMock.mock.calls[0]?.[0]?.requestId).toBe('string')
+
+        // Тогда: открыт диалог с QR-кодом и промокодом как текстом
+        const promo = await screen.findByRole('dialog')
+        expect(within(promo).getByText('Ваш промокод')).toBeInTheDocument()
+        expect(within(promo).getByAltText('QR-код промокода NEW12345')).toBeInTheDocument()
+        expect(within(promo).getByLabelText('Промокод')).toHaveValue('NEW12345')
+        // Тогда: серверные данные (баланс, история) обновлены
+        expect(refreshMock).toHaveBeenCalled()
     })
 
-    it('должен отображать ровно 6 карточек товаров-заглушек', () => {
-        // Дано/Когда: открыт каталог магазина
-        render(<StoreCatalog pointsBalance={0} />)
+    it('должен копировать промокод и показывать подтверждение копирования', async () => {
+        // Дано: открыт экран с промокодом
+        redeemMock.mockResolvedValue(SUCCESS)
+        render(<StoreCatalog pointsBalance={200} items={ITEMS} redemptions={[]} />)
+        fireEvent.click(screen.getAllByRole('button', { name: 'Получить' })[0] as HTMLElement)
+        fireEvent.click(
+            within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Получить' })
+        )
+        const promo = await screen.findByRole('dialog')
 
-        // Тогда: в каталоге ровно шесть карточек
-        expect(screen.getAllByRole('listitem')).toHaveLength(6)
+        // Когда: студент нажимает «Скопировать»
+        fireEvent.click(within(promo).getByRole('button', { name: 'Скопировать' }))
+
+        // Тогда: промокод попал в буфер обмена и интерфейс подтвердил копирование
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('NEW12345'))
+        expect(await within(promo).findByRole('button', { name: 'Скопировано' })).toBeInTheDocument()
     })
 
-    it('должен показывать в каждой карточке заглушку изображения, название, поинты и кнопку', () => {
-        // Дано/Когда: открыт каталог магазина
-        render(<StoreCatalog pointsBalance={0} />)
+    it('должен показывать пустое состояние, если история пуста', () => {
+        // Дано/Когда: студент ещё ничего не получал
+        render(<StoreCatalog pointsBalance={0} items={ITEMS} redemptions={[]} />)
 
-        // Тогда: у каждой карточки есть все четыре обязательных элемента
-        const cards = screen.getAllByRole('listitem')
-        for (const card of cards) {
-            expect(within(card).getByTestId('store-image-placeholder')).toBeInTheDocument()
-            expect(within(card).getByRole('heading')).toBeInTheDocument()
-            expect(within(card).getByText(/\d+ поинтов/)).toBeInTheDocument()
-            expect(
-                within(card).getByRole('button', { name: 'Добавить в корзину' })
-            ).toBeInTheDocument()
-        }
+        // Тогда: блок истории показывает пустое состояние
+        expect(screen.getByTestId('store-history-empty')).toBeInTheDocument()
+        expect(screen.getByText('Пока ничего не получено')).toBeInTheDocument()
     })
 
-    it('должен раскладывать сетку в одну колонку на мобильном и в три на десктопе', () => {
-        // Дано/Когда: открыт каталог магазина
-        render(<StoreCatalog pointsBalance={0} />)
+    it('должен показывать полученные товары с названием, датой и потраченными поинтами', () => {
+        // Дано/Когда: у студента есть полученный товар
+        render(<StoreCatalog pointsBalance={0} items={ITEMS} redemptions={REDEMPTIONS} />)
 
-        // Тогда: одна колонка по умолчанию, три — на широком экране без горизонтальной прокрутки
+        // Тогда: в блоке «Полученные товары» видны название, дата, поинты и действие
+        const history = screen.getByTestId('store-history')
+        expect(within(history).getByText('Стикерпак Study-Buddy')).toBeInTheDocument()
+        expect(within(history).getByText(/10 декабря 2026/)).toBeInTheDocument()
+        expect(within(history).getByText(/150 поинтов/)).toBeInTheDocument()
+        expect(
+            within(history).getByRole('button', { name: 'Показать QR' })
+        ).toBeInTheDocument()
+    })
+
+    it('должен открывать тот же промокод при нажатии «Показать QR» в истории', async () => {
+        // Дано: у студента есть полученный ранее товар
+        render(<StoreCatalog pointsBalance={0} items={ITEMS} redemptions={REDEMPTIONS} />)
+
+        // Когда: он нажимает «Показать QR»
+        fireEvent.click(screen.getByRole('button', { name: 'Показать QR' }))
+
+        // Тогда: открывается тот же промокод в виде QR-кода и текста
+        const promo = await screen.findByRole('dialog')
+        expect(within(promo).getByAltText('QR-код промокода ABCD1234')).toBeInTheDocument()
+        expect(within(promo).getByLabelText('Промокод')).toHaveValue('ABCD1234')
+    })
+
+    it('должен раскладывать каталог в одну колонку на мобильном и три на десктопе', () => {
+        // Дано/Когда: открыт каталог магазина
+        render(<StoreCatalog pointsBalance={0} items={ITEMS} redemptions={REDEMPTIONS} />)
+
+        // Тогда: сетка без горизонтальной прокрутки, элементы истории переносятся по строкам
         const grid = screen.getAllByRole('list')[0]
         expect(grid).toHaveClass('grid-cols-1')
         expect(grid).toHaveClass('lg:grid-cols-3')
-    })
-
-    it('должен плавно и слегка увеличивать карточку при наведении', () => {
-        // Дано/Когда: открыт каталог магазина
-        render(<StoreCatalog pointsBalance={0} />)
-
-        // Тогда: карточка увеличивается с плавным переходом, уважая reduced-motion
-        const card = screen.getAllByRole('listitem')[0]?.querySelector('article')
-        expect(card).not.toBeNull()
-        expect(card).toHaveClass('hover:scale-[1.02]')
-        expect(card).toHaveClass('transition-transform')
-        expect(card).toHaveClass('motion-reduce:hover:scale-100')
-    })
-
-    it('должен отображать текущий баланс поинтов пользователя', () => {
-        // Дано: у пользователя 1234 поинта
-        // Когда: открыт каталог магазина
-        render(<StoreCatalog pointsBalance={1234} />)
-
-        // Тогда: на странице показан этот баланс
-        expect(screen.getByTestId('store-points-balance')).toHaveTextContent('1234 поинтов')
-    })
-
-    it('должен ничего не делать при нажатии на декоративные иконки меню и корзины', () => {
-        // Дано/Когда: открыт каталог магазина
-        render(<StoreCatalog pointsBalance={0} />)
-
-        // Тогда: иконки декоративные для скринридера и не являются интерактивными элементами
-        const menu = screen.getByTestId('store-menu-icon')
-        const cart = screen.getByTestId('store-cart-icon')
-        expect(menu).toHaveAttribute('aria-hidden', 'true')
-        expect(cart).toHaveAttribute('aria-hidden', 'true')
-
-        // Тогда: нажатие на них не бросает ошибок и ничего не открывает
-        expect(() => fireEvent.click(menu)).not.toThrow()
-        expect(() => fireEvent.click(cart)).not.toThrow()
-    })
-
-    it('должен не ломаться и не менять данные при нажатии «Добавить в корзину»', () => {
-        // Дано/Когда: открыт каталог магазина
-        render(<StoreCatalog pointsBalance={0} />)
-
-        // Тогда: клик по кнопке не бросает ошибок, карточки остаются на месте
-        const [firstButton] = screen.getAllByRole('button', { name: 'Добавить в корзину' })
-        if (!firstButton) throw new Error('Ожидалась кнопка «Добавить в корзину»')
-        expect(() => fireEvent.click(firstButton)).not.toThrow()
-        expect(screen.getAllByRole('listitem')).toHaveLength(6)
     })
 })

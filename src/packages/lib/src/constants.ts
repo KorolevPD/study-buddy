@@ -106,3 +106,9 @@ export const PROGRAM_RAG_EMBEDDINGS_BATCH_SIZE = 16
 
 /** Максимальная длина названия учебной группы (Issue #58). */
 export const GROUP_NAME_MAX_LENGTH = 100
+
+/** Длина промокода, выдаваемого при получении награды (Issue #79). */
+export const PROMOCODE_LENGTH = 8
+
+/** Алфавит промокода: заглавные латинские буквы и цифры (`A-Z0-9`). */
+export const PROMOCODE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
