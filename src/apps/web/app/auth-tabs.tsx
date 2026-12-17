@@ -1,12 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
+import { Alert, AlertDescription } from '@workspace/ui/components/alert'
+import { Button } from '@workspace/ui/components/button'
 import {
     Tabs,
     TabsContent,
     TabsList,
     TabsTrigger,
 } from '@workspace/ui/components/tabs'
+import { demoLoginAction } from '@/actions/auth'
 import { LoginForm } from './(auth)/login/login-form'
 import { RegisterForm } from './(auth)/register/register-form'
 
@@ -70,44 +74,106 @@ function AnimatedTabPanels({ children }: { children: ReactNode }) {
  * без перезагрузки страницы. Формы и Server Actions переиспользуются как есть.
  */
 export function AuthTabs({ next, initialMode = 'login' }: AuthTabsProps) {
+    const router = useRouter()
     const [mode, setMode] = useState<AuthMode>(initialMode)
+    const [demoPending, setDemoPending] = useState(false)
+    const [demoError, setDemoError] = useState<string>()
+    const demoPendingRef = useRef(false)
+
+    /**
+     * Вход в общий демо-аккаунт (Issue #78).
+     * Синхронный ref-замок защищает от двойного клика до обновления состояния,
+     * а `disabled` — от повторной отправки во время запроса.
+     */
+    async function handleDemoLogin() {
+        if (demoPendingRef.current) return
+        demoPendingRef.current = true
+        setDemoPending(true)
+        setDemoError(undefined)
+
+        try {
+            const result = await demoLoginAction()
+            if (!result.ok) {
+                setDemoError(
+                    result.formError ??
+                        'Не удалось войти в демо-аккаунт. Попробуйте ещё раз.'
+                )
+                return
+            }
+            router.replace(result.redirectTo ?? '/dashboard')
+            router.refresh()
+        } catch {
+            setDemoError('Не удалось войти в демо-аккаунт. Попробуйте ещё раз.')
+        } finally {
+            demoPendingRef.current = false
+            setDemoPending(false)
+        }
+    }
 
     return (
-        <Tabs
-            value={mode}
-            onValueChange={(value) => setMode(value as AuthMode)}
-            className="w-full gap-6"
-        >
-            <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger
-                    value="login"
-                    className="motion-reduce:transition-none"
-                >
-                    Войти
-                </TabsTrigger>
-                <TabsTrigger
-                    value="register"
-                    className="motion-reduce:transition-none"
-                >
-                    Зарегистрироваться
-                </TabsTrigger>
-            </TabsList>
+        <div className="flex flex-col gap-4">
+            <Tabs
+                value={mode}
+                onValueChange={(value) => setMode(value as AuthMode)}
+                className="w-full gap-6"
+            >
+                <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger
+                        value="login"
+                        className="motion-reduce:transition-none"
+                    >
+                        Войти
+                    </TabsTrigger>
+                    <TabsTrigger
+                        value="register"
+                        className="motion-reduce:transition-none"
+                    >
+                        Зарегистрироваться
+                    </TabsTrigger>
+                </TabsList>
 
-            <AnimatedTabPanels>
-                <TabsContent
-                    value="login"
-                    className="animate-auth-panel-in motion-reduce:animate-none"
-                >
-                    <LoginForm next={next} />
-                </TabsContent>
+                <AnimatedTabPanels>
+                    <TabsContent
+                        value="login"
+                        className="animate-auth-panel-in motion-reduce:animate-none"
+                    >
+                        <LoginForm next={next} />
+                    </TabsContent>
 
-                <TabsContent
-                    value="register"
-                    className="animate-auth-panel-in motion-reduce:animate-none"
+                    <TabsContent
+                        value="register"
+                        className="animate-auth-panel-in motion-reduce:animate-none"
+                    >
+                        <RegisterForm />
+                    </TabsContent>
+                </AnimatedTabPanels>
+            </Tabs>
+
+            <div className="flex flex-col gap-3 border-t pt-4">
+                <p className="text-center text-sm text-muted-foreground">
+                    Или посмотрите сервис без регистрации
+                </p>
+
+                {demoError ? (
+                    <Alert
+                        variant="destructive"
+                        className="border-destructive/30 bg-destructive/10"
+                    >
+                        <AlertDescription>{demoError}</AlertDescription>
+                    </Alert>
+                ) : null}
+
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full font-semibold"
+                    disabled={demoPending}
+                    aria-busy={demoPending}
+                    onClick={handleDemoLogin}
                 >
-                    <RegisterForm />
-                </TabsContent>
-            </AnimatedTabPanels>
-        </Tabs>
+                    Демо
+                </Button>
+            </div>
+        </div>
     )
 }
