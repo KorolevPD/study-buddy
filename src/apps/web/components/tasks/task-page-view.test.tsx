@@ -214,11 +214,14 @@ describe('Полноценная страница задания', () => {
 })
 
 
-describe('Закрытие задания и поинты на странице задачи (Issue #81)', () => {
-    it('должен показывать кнопку закрытия TEACHER/ADMIN для открытого задания с поинтами', async () => {
-        // Дано: преподаватель открыл групповое задание с поинтами
-        closeTaskActionMock.mockResolvedValue({ ok: true, message: 'Задание закрыто' })
-        render(
+describe('Закрытие задания и поинты на странице задачи (Issue #81, #88)', () => {
+    const RECIPIENTS = [
+        { id: 's1', name: 'Анна', role: 'STUDENT' as const },
+        { id: 'h1', name: 'Иван', role: 'HEADMAN' as const },
+    ]
+
+    function renderOpenTask() {
+        return render(
             <TaskPageView
                 task={{
                     ...TASK,
@@ -228,20 +231,59 @@ describe('Закрытие задания и поинты на странице 
                     canClose: true,
                 }}
                 todayIso="2026-12-05"
+                pointRecipients={RECIPIENTS}
             />
         )
+    }
+
+    function getCloseDialog(): HTMLElement {
+        const dialog = document.querySelector('[data-slot="dialog-content"]')
+        expect(dialog).not.toBeNull()
+        return dialog as HTMLElement
+    }
+
+    it('должен открывать список всех студентов и старосты с отмеченными чекбоксами', async () => {
+        // Дано: преподаватель открыл групповое задание с поинтами
+        renderOpenTask()
         await screen.findByText('Пока нет сообщений')
 
-        // Тогда: видны поинты и статус, кнопка закрытия доступна
-        expect(screen.getByTestId('task-points')).toHaveTextContent('150 поинтов')
-        expect(screen.getByTestId('task-status')).toHaveTextContent('Открыта')
-        const closeButton = screen.getByRole('button', { name: 'Закрыть задание' })
+        // Когда: он нажимает «Закрыть задание»
+        fireEvent.click(screen.getByRole('button', { name: 'Закрыть задание' }))
 
-        // Когда: он нажимает закрытие
-        fireEvent.click(closeButton)
+        // Тогда: в диалоге видны все получатели, по умолчанию все отмечены
+        const dialog = getCloseDialog()
+        const studentCheckbox = within(dialog).getByRole('checkbox', { name: /Анна/ })
+        const headmanCheckbox = within(dialog).getByRole('checkbox', { name: /Иван/ })
+        expect(studentCheckbox).toBeChecked()
+        expect(headmanCheckbox).toBeChecked()
+        expect(within(dialog).getByText('Студент')).toBeInTheDocument()
+        expect(within(dialog).getByText('Староста')).toBeInTheDocument()
+    })
 
-        // Тогда: действие вызвано, статус обновился на «Закрыта», кнопка исчезла
-        await waitFor(() => expect(closeTaskActionMock).toHaveBeenCalledWith({ id: 't1' }))
+    it('должен начислять поинты только выбранным получателям', async () => {
+        // Дано: преподаватель открыл диалог закрытия задания
+        closeTaskActionMock.mockResolvedValue({
+            ok: true,
+            message: 'Задание закрыто. Поинты начислены: 1',
+        })
+        renderOpenTask()
+        await screen.findByText('Пока нет сообщений')
+        fireEvent.click(screen.getByRole('button', { name: 'Закрыть задание' }))
+        const dialog = getCloseDialog()
+
+        // Когда: он снимает галочку со старосты и подтверждает закрытие
+        fireEvent.click(within(dialog).getByRole('checkbox', { name: /Иван/ }))
+        fireEvent.click(
+            within(dialog).getByRole('button', { name: 'Подтвердить закрытие' })
+        )
+
+        // Тогда: действие вызвано только с выбранным студентом, статус обновился
+        await waitFor(() =>
+            expect(closeTaskActionMock).toHaveBeenCalledWith({
+                id: 't1',
+                recipientIds: ['s1'],
+            })
+        )
         await waitFor(() =>
             expect(screen.getByTestId('task-status')).toHaveTextContent('Закрыта')
         )
@@ -249,6 +291,49 @@ describe('Закрытие задания и поинты на странице 
             screen.queryByRole('button', { name: 'Закрыть задание' })
         ).not.toBeInTheDocument()
         expect(routerMock.refresh).toHaveBeenCalled()
+        await waitFor(() =>
+            expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull()
+        )
+    })
+
+    it('не должен отправлять закрытие, если не выбран ни один получатель', async () => {
+        // Дано: преподаватель открыл диалог закрытия
+        renderOpenTask()
+        await screen.findByText('Пока нет сообщений')
+        fireEvent.click(screen.getByRole('button', { name: 'Закрыть задание' }))
+        const dialog = getCloseDialog()
+
+        // Когда: он снимает все галочки и подтверждает
+        fireEvent.click(within(dialog).getByRole('checkbox', { name: /Анна/ }))
+        fireEvent.click(within(dialog).getByRole('checkbox', { name: /Иван/ }))
+        fireEvent.click(
+            within(dialog).getByRole('button', { name: 'Подтвердить закрытие' })
+        )
+
+        // Тогда: показывается ошибка, действие не вызывается, диалог остаётся
+        expect(
+            await within(dialog).findByText('Выберите хотя бы одного студента')
+        ).toBeInTheDocument()
+        expect(closeTaskActionMock).not.toHaveBeenCalled()
+        expect(getCloseDialog()).toBeInTheDocument()
+    })
+
+    it('не должен менять задание при отмене закрытия', async () => {
+        // Дано: преподаватель открыл диалог закрытия
+        renderOpenTask()
+        await screen.findByText('Пока нет сообщений')
+        fireEvent.click(screen.getByRole('button', { name: 'Закрыть задание' }))
+        const dialog = getCloseDialog()
+
+        // Когда: он нажимает «Отмена»
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }))
+
+        // Тогда: диалог закрывается, действие не вызывается, статус остаётся «Открыта»
+        await waitFor(() =>
+            expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull()
+        )
+        expect(closeTaskActionMock).not.toHaveBeenCalled()
+        expect(screen.getByTestId('task-status')).toHaveTextContent('Открыта')
     })
 
     it('не должен показывать кнопку закрытия студенту или для задания без поинтов', async () => {
@@ -276,32 +361,32 @@ describe('Закрытие задания и поинты на странице 
         ).not.toBeInTheDocument()
     })
 
-    it('должен показывать ошибку, если закрыть задание не удалось', async () => {
+    it('должен показывать ошибку в диалоге, если закрыть задание не удалось', async () => {
         // Дано: сервер отклонил закрытие
         closeTaskActionMock.mockResolvedValue({
             ok: false,
             formError: 'Задание уже закрыто или недоступно для закрытия',
         })
-        render(
-            <TaskPageView
-                task={{
-                    ...TASK,
-                    groupId: 'g1',
-                    points: 150,
-                    status: 'OPEN',
-                    canClose: true,
-                }}
-                todayIso="2026-12-05"
-            />
-        )
+        renderOpenTask()
         await screen.findByText('Пока нет сообщений')
 
-        // Когда: преподаватель нажимает закрытие
+        // Когда: преподаватель открывает диалог и подтверждает закрытие
         fireEvent.click(screen.getByRole('button', { name: 'Закрыть задание' }))
+        const dialog = getCloseDialog()
+        fireEvent.click(
+            within(dialog).getByRole('button', { name: 'Подтвердить закрытие' })
+        )
 
-        // Тогда: показана понятная ошибка, кнопка остаётся
+        // Тогда: показана понятная ошибка, диалог остаётся открытым
         expect(
-            await screen.findByText('Задание уже закрыто или недоступно для закрытия')
+            await within(dialog).findByText(
+                'Задание уже закрыто или недоступно для закрытия'
+            )
         ).toBeInTheDocument()
+        expect(getCloseDialog()).toBeInTheDocument()
+        expect(closeTaskActionMock).toHaveBeenCalledWith({
+            id: 't1',
+            recipientIds: ['s1', 'h1'],
+        })
     })
 })

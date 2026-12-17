@@ -21,6 +21,16 @@ export interface TaskAttachmentMeta {
 /** Статус закрытия задания (Issue #81). */
 export type TaskStatus = 'OPEN' | 'CLOSED'
 
+/** Участник группы, которому можно начислить поинты при закрытии задания (Issue #88). */
+export interface PointRecipient {
+    id: string
+    name: string
+    role: 'STUDENT' | 'HEADMAN'
+}
+
+/** Ошибка закрытия задания без выбранных получателей (Issue #88). */
+export const CLOSE_TASK_NO_RECIPIENTS_ERROR = 'Выберите хотя бы одного студента'
+
 /** Задача в том виде, в котором она передаётся из Server Actions в UI. */
 export interface CalendarTask {
     id: string
@@ -163,9 +173,22 @@ export const deleteTaskAttachmentSchema = z.object({
     attachmentId: z.string({ message: 'Не указано вложение' }).min(1, 'Не указано вложение'),
 })
 
-/** Закрытие задания с начислением поинтов (Issue #81). */
+/**
+ * Закрытие задания с начислением поинтов выбранным получателям (Issue #81, #88).
+ * Повторяющиеся id дедуплицируются; пустой список отклоняется.
+ */
 export const closeTaskSchema = z.object({
     id: z.string({ message: 'Не указана задача' }).min(1, 'Не указана задача'),
+    recipientIds: z
+        .array(
+            z
+                .string({ message: 'Некорректный получатель' })
+                .trim()
+                .min(1, 'Некорректный получатель'),
+            { message: CLOSE_TASK_NO_RECIPIENTS_ERROR }
+        )
+        .min(1, CLOSE_TASK_NO_RECIPIENTS_ERROR)
+        .transform((ids) => [...new Set(ids)]),
 })
 
 /** Запрос ИИ-оценки поинтов по названию и описанию задания (Issue #81). */

@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation'
 import {
+    POINT_RECIPIENT_ROLES,
     canChooseTaskGroup,
     canCreateGroupTask,
     canManageTaskPoints,
     toLocalIsoDate,
+    type PointRecipient,
 } from '@workspace/lib'
 import { requireUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
@@ -37,6 +39,23 @@ export default async function TaskPage({ params }: TaskPageProps) {
           })
         : []
 
+    let pointRecipients: PointRecipient[] = []
+    if (task.canClose && task.groupId) {
+        const members = await prisma.user.findMany({
+            where: {
+                groupId: task.groupId,
+                role: { in: [...POINT_RECIPIENT_ROLES] },
+            },
+            select: { id: true, name: true, role: true },
+            orderBy: { name: 'asc' },
+        })
+        pointRecipients = members.map((member) => ({
+            id: member.id,
+            name: member.name,
+            role: member.role === 'HEADMAN' ? 'HEADMAN' : 'STUDENT',
+        }))
+    }
+
     return (
         <TaskPageView
             task={task}
@@ -45,6 +64,7 @@ export default async function TaskPage({ params }: TaskPageProps) {
             canChooseGroup={canChooseTaskGroup(user.role)}
             canManagePoints={canManageTaskPoints(user.role)}
             groups={groups}
+            pointRecipients={pointRecipients}
         />
     )
 }
