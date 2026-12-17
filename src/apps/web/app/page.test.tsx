@@ -23,9 +23,15 @@ vi.mock('@/components/theme-toggle', () => ({
     ThemeToggle: () => <button type="button" aria-label="Тема оформления" />,
 }))
 vi.mock('next/image', () => ({
-    default: ({ src, alt }: { src: string; alt: string }) => (
-        <img src={src} alt={alt} />
-    ),
+    default: ({
+        src,
+        alt,
+        className,
+    }: {
+        src: string
+        alt: string
+        className?: string
+    }) => <img src={src} alt={alt} className={className} />,
 }))
 
 import Page from './page'
@@ -58,6 +64,83 @@ describe('Единая страница авторизации /', () => {
             'src',
             '/study-buddy-mascot.png'
         )
+    })
+
+    it('должен показывать маскота без рамки, обводки и обрезки', async () => {
+        // Дано/Когда: гость открыл страницу авторизации
+        render(await renderPage())
+
+        // Тогда: у изображения нет рамки и обрезки, используется object-contain,
+        // размер увеличен на 5–8 %, анимация и отключение при reduced-motion сохранены
+        const mascot = screen.getByAltText('Маскот Study-Buddy')
+        expect(mascot).toHaveClass('object-contain')
+        expect(mascot).not.toHaveClass('object-cover')
+        expect(mascot).not.toHaveClass('border')
+        expect(mascot).not.toHaveClass('ring-1')
+        expect(mascot.className).not.toMatch(/\brounded-/)
+        expect(mascot).toHaveClass('size-43', 'sm:size-51')
+        expect(mascot).toHaveClass(
+            'animate-auth-float',
+            'motion-reduce:animate-none'
+        )
+    })
+
+    it('должен сохранять пиксельные искры вокруг маскота', async () => {
+        // Дано/Когда: гость открыл страницу авторизации
+        render(await renderPage())
+
+        // Тогда: вокруг маскота есть анимированные искры, скрытые от скринридеров
+        const mascot = screen.getByAltText('Маскот Study-Buddy')
+        const sparks = mascot.parentElement?.querySelectorAll(
+            '.animate-auth-spark'
+        )
+        expect(sparks?.length).toBeGreaterThan(0)
+        sparks?.forEach((spark) => {
+            expect(spark).toHaveAttribute('aria-hidden', 'true')
+            expect(spark).toHaveClass('pointer-events-none')
+        })
+    })
+
+    it('должен скрывать фоновую декорацию от скринридеров и кликов', async () => {
+        // Дано/Когда: гость открыл страницу авторизации
+        render(await renderPage())
+
+        // Тогда: слой фона помечен aria-hidden, не перехватывает клики
+        // и расположен в DOM раньше контента (под ним)
+        const decoration = screen.getByTestId('auth-background')
+        expect(decoration).toHaveAttribute('aria-hidden', 'true')
+        expect(decoration).toHaveClass('pointer-events-none')
+
+        // На фоне есть пиксельные квадраты из лаймовой палитры
+        const pixels = decoration.querySelectorAll('span')
+        expect(pixels.length).toBeGreaterThan(0)
+        pixels.forEach((pixel) => {
+            expect(pixel).toHaveAttribute('aria-hidden', 'true')
+            expect(pixel.className).toMatch(/primary/)
+        })
+
+        // Декоративный слой идёт до вкладок формы в разметке
+        const form = screen.getByRole('tablist')
+        expect(
+            decoration.compareDocumentPosition(form) &
+                Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy()
+    })
+
+    it('должен оформлять карточку формой общим лаймовым свечением и рамкой', async () => {
+        // Дано/Когда: гость открыл страницу авторизации
+        const { container } = render(await renderPage())
+
+        // Тогда: позади карточки есть общее свечение, а сама карточка
+        // использует лаймовую рамку и кольцо вместо серого ring по умолчанию
+        expect(screen.getByTestId('window-glow')).toBeInTheDocument()
+        const card = container.querySelector('[data-slot="card"]')
+        expect(card).toHaveClass(
+            'relative',
+            'border-primary/30',
+            'ring-primary/10'
+        )
+        expect(card).not.toHaveClass('ring-foreground/10')
     })
 
     it('должен показывать вкладки «Войти» и «Зарегистрироваться»', async () => {
