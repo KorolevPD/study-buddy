@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import {
     changePasswordSchema,
     fieldErrorsFromZod,
+    isPointRecipient,
     studentInfoSchema,
     updateNameSchema,
     validateAvatarFile,
@@ -20,6 +21,7 @@ const AVATAR_DELETE_ERROR = 'Не удалось удалить фото'
 const GROUP_NOT_FOUND_ERROR = 'Выбранная группа не найдена'
 const PROGRAM_NOT_FOUND_ERROR = 'Выбранная программа не найдена'
 const STUDENT_INFO_SAVE_ERROR = 'Не удалось сохранить данные. Попробуйте снова.'
+const STUDENT_INFO_ROLE_ERROR = 'Информация о студенте доступна только студентам и старостам'
 
 /** Аватар виден в хедере на всех страницах `(dashboard)`, поэтому обновляем и layout. */
 function revalidateAvatarViews(): void {
@@ -57,6 +59,9 @@ export async function updateStudentInfoAction(input: unknown): Promise<ActionRes
     const user = await getCurrentUser()
     if (!user) {
         return { ok: false, formError: AUTH_ERROR }
+    }
+    if (!isPointRecipient(user.role)) {
+        return { ok: false, formError: STUDENT_INFO_ROLE_ERROR }
     }
 
     const parsed = studentInfoSchema.safeParse(input)

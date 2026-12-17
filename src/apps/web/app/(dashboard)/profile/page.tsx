@@ -3,6 +3,12 @@ import { prisma } from '@/lib/prisma'
 import { LogoutButton } from '@/components/logout-button'
 import { Badge } from '@workspace/ui/components/badge'
 import { Card, CardContent } from '@workspace/ui/components/card'
+import {
+    Empty,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyTitle,
+} from '@workspace/ui/components/empty'
 import { AvatarForm } from './avatar-form'
 import { ChangePasswordForm } from './change-password-form'
 import { ProfileNameForm } from './profile-name-form'
@@ -34,6 +40,10 @@ export default async function ProfilePage() {
         label: group.name,
     }))
 
+    // Информация о студенте относится только к студентам и старостам.
+    // Преподаватели и администраторы видят список учебных групп без выбора.
+    const isStudent = user.role === 'STUDENT' || user.role === 'HEADMAN'
+
     return (
         <div className="flex flex-col gap-8">
             <div className="flex flex-col gap-2">
@@ -47,16 +57,50 @@ export default async function ProfilePage() {
                 </CardContent>
             </Card>
 
-            <Card>
-                <CardContent>
-                    <ProfileProgramForm
-                        groups={groupOptions}
-                        programs={programOptions}
-                        currentGroupId={user.groupId}
-                        currentProgramId={user.programId}
-                    />
-                </CardContent>
-            </Card>
+            {isStudent ? (
+                <Card>
+                    <CardContent>
+                        <ProfileProgramForm
+                            groups={groupOptions}
+                            programs={programOptions}
+                            currentGroupId={user.groupId}
+                            currentProgramId={user.programId}
+                        />
+                    </CardContent>
+                </Card>
+            ) : (
+                <Card>
+                    <CardContent className="flex flex-col gap-4">
+                        <div className="flex flex-col gap-1">
+                            <h2 className="text-lg font-semibold">Группы</h2>
+                            <p className="text-sm text-muted-foreground">
+                                Учебные группы, доступные для создания заданий.
+                            </p>
+                        </div>
+                        {groups.length === 0 ? (
+                            <Empty className="items-start border border-dashed p-4 text-left">
+                                <EmptyHeader className="items-start text-left">
+                                    <EmptyTitle>Группы ещё не заведены</EmptyTitle>
+                                    <EmptyDescription>
+                                        Учебные группы ещё не заведены администратором.
+                                    </EmptyDescription>
+                                </EmptyHeader>
+                            </Empty>
+                        ) : (
+                            <ul
+                                className="flex flex-col divide-y divide-border/60"
+                                aria-label="Список групп"
+                            >
+                                {groups.map((group) => (
+                                    <li key={group.id} className="py-2 font-medium">
+                                        {group.name}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </CardContent>
+                </Card>
+            )}
 
             <Card>
                 <CardContent>
