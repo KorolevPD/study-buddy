@@ -272,7 +272,13 @@ export function AIChatPanel({
                     </div>
                 ) : null}
 
-                <Field data-invalid={isEmptyDescription}>
+                {/*
+                    Поле ввода не помечаем как невалидное из-за пустого описания:
+                    отсутствие описания — не ошибка ввода пользователя. Иначе Field
+                    красит текст, а InputGroup/Textarea — рамку и кольцо в destructive.
+                    Пустое описание отражается только в подсказке под полем (Issue #86).
+                */}
+                <Field>
                     <FieldLabel htmlFor="task-ai-chat-input" className="sr-only">
                         Сообщение ИИ-помощнику
                     </FieldLabel>
@@ -285,7 +291,6 @@ export function AIChatPanel({
                             value={draft}
                             placeholder="Написать сообщение…"
                             autoComplete="off"
-                            aria-invalid={isEmptyDescription}
                             aria-describedby="task-ai-chat-hint"
                             className="min-h-10 max-h-32"
                             onChange={(event) => setDraft(event.target.value)}

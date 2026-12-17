@@ -275,3 +275,75 @@ describe('Панель «Помощь ИИ»', () => {
         })
     })
 })
+
+describe('Поле ввода ИИ-чата не помечается как невалидное из-за пустого описания (Issue #86)', () => {
+    function getFieldWrapper(): HTMLElement {
+        return document.querySelector('[data-slot="field"]') as HTMLElement
+    }
+
+    function getFieldControl(): HTMLTextAreaElement {
+        return document.querySelector('[data-slot="input-group-control"]') as HTMLTextAreaElement
+    }
+
+    function stubEmptyHistory() {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValueOnce(jsonResponse({ taskId: TASK_ID, chatId: null, messages: [] }))
+        )
+    }
+
+    it('должен оставлять поле ввода валидным, если у задачи нет описания', async () => {
+        // Дано: задача без описания открыта на странице задания
+        stubEmptyHistory()
+        renderPanel(null)
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: поле не переходит в состояние ошибки — нет красного оформления
+        expect(getFieldControl()).not.toHaveAttribute('aria-invalid')
+        expect(getFieldWrapper()).not.toHaveAttribute('data-invalid')
+    })
+
+    it('должен сохранять валидное состояние поля, если описание состоит из пробелов', async () => {
+        stubEmptyHistory()
+        renderPanel('   ')
+        await screen.findByText('Пока нет сообщений')
+
+        expect(getFieldControl()).not.toHaveAttribute('aria-invalid')
+        expect(getFieldWrapper()).not.toHaveAttribute('data-invalid')
+    })
+
+    it('должен показывать подсказку про пустое описание, не переводя поле в состояние ошибки', async () => {
+        stubEmptyHistory()
+        renderPanel(null)
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: отсутствие описания отражается только в тексте-подсказке под полем
+        expect(
+            screen.getByText(/Добавьте описание задачи или приложите изображение/)
+        ).toBeInTheDocument()
+        expect(getFieldControl()).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('должен оставлять поле валидным и показывать обычную подсказку, если описание есть', async () => {
+        stubEmptyHistory()
+        renderPanel('Подготовиться к контрольной работе')
+        await screen.findByText('Пока нет сообщений')
+
+        expect(screen.getByText(/Enter — отправить, Shift\+Enter — новая строка/)).toBeInTheDocument()
+        expect(getFieldControl()).not.toHaveAttribute('aria-invalid')
+        expect(getFieldWrapper()).not.toHaveAttribute('data-invalid')
+    })
+
+    it('должен разрешать ввод текста в поле без красного оформления при пустом описании', async () => {
+        stubEmptyHistory()
+        renderPanel(null)
+        await screen.findByText('Пока нет сообщений')
+
+        const textarea = screen.getByLabelText('Сообщение ИИ-помощнику')
+        fireEvent.change(textarea, { target: { value: 'Привет' } })
+
+        expect(textarea).toHaveValue('Привет')
+        expect(textarea).not.toHaveAttribute('aria-invalid')
+        expect(getFieldWrapper()).not.toHaveAttribute('data-invalid')
+    })
+})
