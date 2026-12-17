@@ -154,6 +154,16 @@ describe('Layout защищённых страниц', () => {
         // Тогда: на десктопе верхней шапки нет
         expect(screen.queryByRole('banner')).not.toBeInTheDocument()
     })
+
+    it('должен разворачивать контент календаря на всю ширину страницы', async () => {
+        // Дано: контент помечен `data-calendar-wide`
+        // Когда: рендерится layout на десктопе
+        await renderLayout(<div data-calendar-wide>контент</div>)
+
+        // Тогда: область контента снимает ограничение `max-w-5xl` и занимает всю колонку
+        const main = screen.getByRole('main')
+        expect(main).toHaveClass('has-[[data-calendar-wide]]:max-w-none')
+    })
 })
 
 describe('Layout защищённых страниц: мобильная ширина', () => {

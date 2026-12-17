@@ -238,10 +238,12 @@ export function AppShell({ user, chats, children }: AppShellProps) {
 
                 {/*
                  * Обычные страницы ограничены `max-w-5xl`. Дашборд с общим ИИ-чатом
-                 * помечает контент атрибутом `data-dashboard-wide` и разворачивается
-                 * на всю ширину колонки контента; мобильная шапка при этом не меняется.
+                 * помечает контент атрибутом `data-dashboard-wide`, а календарь —
+                 * `data-calendar-wide`: в обоих случаях ограничение ширины снимается
+                 * и контент разворачивается на всю колонку; мобильная шапка при этом
+                 * не меняется.
                  */}
-                <main className="mx-auto w-full max-w-5xl flex-1 p-6 has-[[data-dashboard-wide]]:max-w-none">
+                <main className="mx-auto w-full max-w-5xl flex-1 p-6 has-[[data-dashboard-wide]]:max-w-none has-[[data-calendar-wide]]:max-w-none">
                     {children}
                 </main>
             </div>

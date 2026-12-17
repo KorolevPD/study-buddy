@@ -30,12 +30,25 @@ import {
     PRIORITY_SOLID_TONE as DOT_TONE,
 } from './priority-tone'
 
-/** Высота шапки дня над дорожками задач (номер дня и кнопка «+»). */
-const WEEK_HEADER_HEIGHT = 30
-/** Высота одной дорожки с карточкой задачи. */
-const LANE_HEIGHT = 24
-/** Минимальная высота недели на десктопе. */
-const MIN_ROW_HEIGHT = 96
+/**
+ * Высота шапки дня над дорожками задач (номер дня и кнопка «+») на десктопе.
+ * Должна вмещать увеличенный номер дня (`md:size-7`) с отступами ячейки.
+ */
+const WEEK_HEADER_HEIGHT = 44
+/** Высота одной дорожки с карточкой задачи на десктопе (>= 36px по Issue #83). */
+const LANE_HEIGHT = 36
+/** Минимальная высота недели на десктопе (>= 128px по Issue #83). */
+const MIN_ROW_HEIGHT = 128
+/**
+ * Высота строки заголовков дней недели на десктопе: `text-sm` (20px)
+ * и `py-2` (16px).
+ */
+const WEEKDAY_HEADER_HEIGHT = 36
+/**
+ * Минимальная доля высоты видимой области, которую сетка месяца занимает
+ * на десктопе. Целевая доля — 75% (с запасом к требованию «не менее 70%»).
+ */
+const DESKTOP_GRID_VIEWPORT_PERCENT = 75
 /** Смещение курсора (px), после которого жест считается перетаскиванием. */
 const DRAG_THRESHOLD = 4
 
@@ -279,7 +292,7 @@ function TaskSegment({
             data-priority={priority}
             data-color={color}
             className={cn(
-                'pointer-events-auto absolute flex h-5 items-center rounded-md border px-2 text-left text-xs leading-5 font-medium',
+                'pointer-events-auto absolute flex h-7 items-center rounded-md border px-2 text-left text-sm leading-7 font-medium',
                 PRIORITY_TONE[color],
                 segment.continuesBefore ? 'rounded-l-none border-l-0' : 'rounded-l-md',
                 segment.continuesAfter ? 'rounded-r-none border-r-0' : 'rounded-r-md',
@@ -331,7 +344,7 @@ function TaskSegment({
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
-                className="absolute top-0 left-0 z-20 h-full w-1.5 cursor-ew-resize rounded-l-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
+                className="absolute top-0 left-0 z-20 h-full w-2 cursor-ew-resize rounded-l-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
             />
 
             <span
@@ -341,7 +354,7 @@ function TaskSegment({
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
-                className="absolute top-0 right-0 z-20 h-full w-1.5 cursor-ew-resize rounded-r-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
+                className="absolute top-0 right-0 z-20 h-full w-2 cursor-ew-resize rounded-r-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
             />
         </div>
     )
@@ -402,7 +415,7 @@ export function CalendarGrid({
                 {WEEKDAY_LABELS.map((label) => (
                     <div
                         key={label}
-                        className="px-1 py-1.5 text-center text-xs font-medium text-muted-foreground"
+                        className="px-1 py-1.5 text-center text-xs font-medium text-muted-foreground md:py-2 md:text-sm"
                     >
                         {label}
                     </div>
@@ -415,8 +428,11 @@ export function CalendarGrid({
                     MIN_ROW_HEIGHT,
                     WEEK_HEADER_HEIGHT + Math.max(1, laneCount) * LANE_HEIGHT + 10
                 )
+                // На десктопе высота строки — не меньше рассчитанной под дорожки,
+                // но сетка месяца в целом занимает не менее 75% высоты видимой
+                // области экрана: недели делят её поровну с учётом заголовка дней.
                 const rowStyle = {
-                    '--week-row-height': `${rowHeight}px`,
+                    '--week-row-height': `max(${rowHeight}px, calc((${DESKTOP_GRID_VIEWPORT_PERCENT}svh - ${WEEKDAY_HEADER_HEIGHT}px) / ${grid.weeks.length}))`,
                 } as CSSProperties
 
                 return (
@@ -454,7 +470,7 @@ export function CalendarGrid({
                                             }
                                         }}
                                         className={cn(
-                                            'group relative flex h-full min-h-16 cursor-pointer flex-col gap-1 border-r p-1 last:border-r-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:p-1.5',
+                                            'group relative flex h-full min-h-16 cursor-pointer flex-col gap-1 border-r p-1 last:border-r-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:p-2',
                                             outside &&
                                                 'bg-muted/60 text-muted-foreground dark:bg-muted/30',
                                             today && 'bg-accent/50',
@@ -464,7 +480,7 @@ export function CalendarGrid({
                                         <div className="flex items-center justify-between gap-1">
                                             <span
                                                 className={cn(
-                                                    'flex size-6 items-center justify-center rounded-full text-xs',
+                                                    'flex size-6 items-center justify-center rounded-full text-xs md:size-7 md:text-sm',
                                                     today &&
                                                         'bg-primary font-semibold text-primary-foreground'
                                                 )}
