@@ -2,13 +2,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const { getCurrentUserMock, redirectMock, loginActionMock, registerActionMock } =
-    vi.hoisted(() => ({
-        getCurrentUserMock: vi.fn(),
-        redirectMock: vi.fn(),
-        loginActionMock: vi.fn(),
-        registerActionMock: vi.fn(),
-    }))
+const {
+    getCurrentUserMock,
+    redirectMock,
+    loginActionMock,
+    registerActionMock,
+    demoLoginActionMock,
+} = vi.hoisted(() => ({
+    getCurrentUserMock: vi.fn(),
+    redirectMock: vi.fn(),
+    loginActionMock: vi.fn(),
+    registerActionMock: vi.fn(),
+    demoLoginActionMock: vi.fn(),
+}))
 
 vi.mock('@/lib/auth', () => ({ getCurrentUser: getCurrentUserMock }))
 vi.mock('next/navigation', () => ({
@@ -18,6 +24,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/actions/auth', () => ({
     loginAction: loginActionMock,
     registerAction: registerActionMock,
+    demoLoginAction: demoLoginActionMock,
 }))
 vi.mock('@/components/theme-toggle', () => ({
     ThemeToggle: () => <button type="button" aria-label="Тема оформления" />,
@@ -153,6 +160,17 @@ describe('Единая страница авторизации /', () => {
         expect(
             screen.getByRole('tab', { name: 'Зарегистрироваться' })
         ).toBeInTheDocument()
+    })
+
+    it('должен показывать кнопку «Демо» неавторизованному посетителю', async () => {
+        // Дано/Когда: неавторизованный посетитель открывает /
+        render(await renderPage())
+
+        // Тогда: на панели авторизации видна кнопка «Демо»
+        expect(
+            screen.getByRole('button', { name: 'Демо' })
+        ).toBeInTheDocument()
+        expect(redirectMock).not.toHaveBeenCalled()
     })
 
     it('должен по умолчанию открывать режим входа с полями email и пароль', async () => {

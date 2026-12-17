@@ -13,6 +13,12 @@ import {
 } from '@workspace/lib'
 import { createSession, destroySession } from '@/lib/auth'
 import {
+    DEMO_USER_EMAIL,
+    DEMO_USER_NAME,
+    DEMO_USER_PASSWORD,
+    isDemoAccount,
+} from '@/lib/demo'
+import {
     generateResetToken,
     hashPassword,
     hashResetToken,
@@ -25,6 +31,10 @@ const RESET_TOKEN_TTL_MS = 60 * 60 * 1000
 
 /** Нейтральное сообщение, не раскрывающее существование аккаунта. */
 const PASSWORD_RESET_MESSAGE = 'Если аккаунт существует, письмо отправлено'
+
+/** Демо-email занят обычным аккаунтом: не меняем его и не открываем сессию. */
+const DEMO_EMAIL_TAKEN_ERROR =
+    'Демо-вход недоступен: email демо-аккаунта занят другим пользователем'
 
 function isUniqueViolation(error: unknown): boolean {
     return (
@@ -104,6 +114,70 @@ export async function loginAction(input: unknown): Promise<ActionResult> {
     revalidatePath('/')
 
     return { ok: true, redirectTo: resolveRedirectPath(readNext(input)) }
+}
+
+/** Открывает сессию демо-пользователя и возвращает путь на дашборд. */
+async function openDemoSession(user: {
+    id: string
+    role: 'ADMIN' | 'TEACHER' | 'HEADMAN' | 'STUDENT'
+}): Promise<ActionResult> {
+    await createSession({ id: user.id, role: user.role })
+    revalidatePath('/')
+    return { ok: true, redirectTo: '/dashboard' }
+}
+
+/**
+ * Вход в демонстрационный аккаунт без пароля (Issue #78).
+ * Идемпотентно создаёт демо-пользователя при отсутствии; существующую запись
+ * не перезаписывает. При гонке создания (P2002) повторно читает запись.
+ * Пароль демо задан константой на сервере и не возвращается в ответе.
+ */
+export async function demoLoginAction(): Promise<ActionResult> {
+    const existing = await prisma.user.findUnique({
+        where: { email: DEMO_USER_EMAIL },
+    })
+
+    if (existing) {
+        if (!isDemoAccount(existing)) {
+            return { ok: false, formError: DEMO_EMAIL_TAKEN_ERROR }
+        }
+        return openDemoSession(existing)
+    }
+
+    let user: {
+        id: string
+        role: 'ADMIN' | 'TEACHER' | 'HEADMAN' | 'STUDENT'
+    }
+    try {
+        user = await prisma.user.create({
+            data: {
+                name: DEMO_USER_NAME,
+                email: DEMO_USER_EMAIL,
+                passwordHash: await hashPassword(DEMO_USER_PASSWORD),
+                role: 'STUDENT',
+                groupId: null,
+                mustChangePassword: false,
+            },
+            select: { id: true, role: true },
+        })
+    } catch (error) {
+        // Одновременный двойной клик или гонка с регистрацией: уникальный email.
+        if (!isUniqueViolation(error)) {
+            throw error
+        }
+        const raced = await prisma.user.findUnique({
+            where: { email: DEMO_USER_EMAIL },
+        })
+        if (!raced) {
+            throw error
+        }
+        if (!isDemoAccount(raced)) {
+            return { ok: false, formError: DEMO_EMAIL_TAKEN_ERROR }
+        }
+        return openDemoSession(raced)
+    }
+
+    return openDemoSession(user)
 }
 
 /** Выход: удаляет сессионную cookie. */

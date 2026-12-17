@@ -28,6 +28,12 @@ vi.mock('next/headers', () => ({ cookies: vi.fn(async () => cookieStore) }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 import {
+    DEMO_USER_EMAIL,
+    DEMO_USER_NAME,
+    DEMO_USER_PASSWORD,
+} from '@/lib/demo'
+import {
+    demoLoginAction,
     loginAction,
     logoutAction,
     registerAction,
@@ -234,6 +240,200 @@ describe('Выход', () => {
         // Тогда: cookie удалена
         expect(cookieStore.delete).toHaveBeenCalledWith(SESSION_COOKIE)
         expect(result).toEqual({ ok: true, redirectTo: '/login' })
+    })
+})
+
+describe('Демо-вход', () => {
+    it('должен создавать демо-пользователя STUDENT при отсутствии и открывать сессию', async () => {
+        // Дано: демо-пользователя в БД ещё нет
+        prismaMock.user.findUnique.mockResolvedValue(null)
+        prismaMock.user.create.mockResolvedValue({
+            id: 'demo-1',
+            role: 'STUDENT',
+        })
+
+        // Когда: посетитель нажимает «Демо»
+        const result = await demoLoginAction()
+
+        // Тогда: создан STUDENT без группы, без обязательной смены пароля,
+        // пароль захеширован scrypt, сессия открыта и возвращён редирект
+        expect(result).toEqual({ ok: true, redirectTo: '/dashboard' })
+        expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
+            where: { email: DEMO_USER_EMAIL },
+        })
+        const createArgs = prismaMock.user.create.mock.calls[0]?.[0] as {
+            data: {
+                name: string
+                email: string
+                passwordHash: string
+                role: string
+                groupId: string | null
+                mustChangePassword: boolean
+            }
+        }
+        expect(createArgs.data).toMatchObject({
+            name: DEMO_USER_NAME,
+            email: DEMO_USER_EMAIL,
+            role: 'STUDENT',
+            groupId: null,
+            mustChangePassword: false,
+        })
+        expect(createArgs.data.passwordHash).toMatch(/^scrypt\$/)
+        await expect(
+            verifyPassword(DEMO_USER_PASSWORD, createArgs.data.passwordHash)
+        ).resolves.toBe(true)
+        expect(cookieStore.set).toHaveBeenCalledWith(
+            SESSION_COOKIE,
+            expect.any(String),
+            expect.objectContaining({ httpOnly: true, path: '/' })
+        )
+    })
+
+    it('не должен перезаписывать существующего демо-пользователя и открывает сессию под ним', async () => {
+        // Дано: демо-пользователь уже существует
+        prismaMock.user.findUnique.mockResolvedValue({
+            id: 'demo-1',
+            role: 'STUDENT',
+            name: DEMO_USER_NAME,
+            passwordHash: 'saved-demo-hash',
+        })
+
+        // Когда: посетитель повторно нажимает «Демо»
+        const result = await demoLoginAction()
+
+        // Тогда: новый пользователь не создаётся, запись не меняется,
+        // сессия открывается под существующим пользователем
+        expect(result).toEqual({ ok: true, redirectTo: '/dashboard' })
+        expect(prismaMock.user.create).not.toHaveBeenCalled()
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+        expect(cookieStore.set).toHaveBeenCalledWith(
+            SESSION_COOKIE,
+            expect.any(String),
+            expect.objectContaining({ httpOnly: true, path: '/' })
+        )
+    })
+
+    it('должен сохранять изменённую администратором роль демо-пользователя', async () => {
+        // Дано: у демо-пользователя вручную сменили роль и пароль
+        prismaMock.user.findUnique.mockResolvedValue({
+            id: 'demo-1',
+            role: 'TEACHER',
+            name: DEMO_USER_NAME,
+            passwordHash: 'changed-by-admin',
+        })
+
+        // Когда: выполняется демо-вход
+        const result = await demoLoginAction()
+
+        // Тогда: запись не перезаписывается, сессия открывается с текущей ролью
+        expect(result).toEqual({ ok: true, redirectTo: '/dashboard' })
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+        expect(prismaMock.user.create).not.toHaveBeenCalled()
+        expect(cookieStore.set).toHaveBeenCalledWith(
+            SESSION_COOKIE,
+            expect.any(String),
+            expect.objectContaining({ httpOnly: true })
+        )
+    })
+
+    it('должен обрабатывать гонку P2002 повторным чтением без второго пользователя', async () => {
+        // Дано: первое чтение не нашло запись, create падает на уникальном email
+        prismaMock.user.findUnique
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({
+                id: 'demo-1',
+                role: 'STUDENT',
+                name: DEMO_USER_NAME,
+            })
+        prismaMock.user.create.mockRejectedValue({ code: 'P2002' })
+
+        // Когда: одновременно два запроса доходят до БД
+        const result = await demoLoginAction()
+
+        // Тогда: ошибки нет, повторное чтение нашло демо-пользователя, сессия открыта
+        expect(result).toEqual({ ok: true, redirectTo: '/dashboard' })
+        expect(prismaMock.user.create).toHaveBeenCalledTimes(1)
+        expect(prismaMock.user.findUnique).toHaveBeenCalledTimes(2)
+        expect(prismaMock.user.findUnique).toHaveBeenLastCalledWith({
+            where: { email: DEMO_USER_EMAIL },
+        })
+        expect(cookieStore.set).toHaveBeenCalledWith(
+            SESSION_COOKIE,
+            expect.any(String),
+            expect.objectContaining({ httpOnly: true })
+        )
+    })
+
+    it('должен отказывать, если демо-email занят обычным аккаунтом, не меняя его', async () => {
+        // Дано: с email демо зарегистрирован обычный пользователь
+        prismaMock.user.findUnique.mockResolvedValue({
+            id: 'other-1',
+            role: 'ADMIN',
+            name: 'Обычный пользователь',
+            passwordHash: 'other-hash',
+        })
+
+        // Когда: посетитель нажимает «Демо»
+        const result = await demoLoginAction()
+
+        // Тогда: понятная ошибка, запись не изменяется, сессия не открыта
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toMatch(/занят/)
+        expect(prismaMock.user.create).not.toHaveBeenCalled()
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+        expect(cookieStore.set).not.toHaveBeenCalled()
+    })
+
+    it('должен возвращать ошибку, если при гонке email занял не демо-аккаунт', async () => {
+        // Дано: create падает P2002, а повторное чтение находит чужой аккаунт
+        prismaMock.user.findUnique
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({
+                id: 'other-1',
+                role: 'STUDENT',
+                name: 'Обычный пользователь',
+            })
+        prismaMock.user.create.mockRejectedValue({ code: 'P2002' })
+
+        // Когда: выполняется демо-вход
+        const result = await demoLoginAction()
+
+        // Тогда: ошибка, чужая запись не тронута, сессии нет
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toMatch(/занят/)
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+        expect(cookieStore.set).not.toHaveBeenCalled()
+    })
+
+    it('не должен возвращать и логировать демо-пароль', async () => {
+        // Дано: демо-пользователя нет, следим за выводом в консоль
+        prismaMock.user.findUnique.mockResolvedValue(null)
+        prismaMock.user.create.mockResolvedValue({
+            id: 'demo-1',
+            role: 'STUDENT',
+        })
+        const spies = [
+            vi.spyOn(console, 'log').mockImplementation(() => {}),
+            vi.spyOn(console, 'info').mockImplementation(() => {}),
+            vi.spyOn(console, 'warn').mockImplementation(() => {}),
+            vi.spyOn(console, 'error').mockImplementation(() => {}),
+        ]
+
+        // Когда: выполняется демо-вход
+        const result = await demoLoginAction()
+
+        // Тогда: пароля нет ни в ответе Server Action, ни в логах
+        expect(JSON.stringify(result)).not.toContain(DEMO_USER_PASSWORD)
+        for (const spy of spies) {
+            for (const call of spy.mock.calls) {
+                expect(call.map(String).join(' ')).not.toContain(
+                    DEMO_USER_PASSWORD
+                )
+            }
+            spy.mockRestore()
+        }
     })
 })
 
