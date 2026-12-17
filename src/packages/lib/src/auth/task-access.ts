@@ -1,4 +1,9 @@
-import { GROUP_TASK_CREATOR_ROLES, GROUP_TASK_MANAGER_ROLES, type Role } from '../constants'
+import {
+    GROUP_TASK_CREATOR_ROLES,
+    GROUP_TASK_MANAGER_ROLES,
+    POINT_RECIPIENT_ROLES,
+    type Role,
+} from '../constants'
 
 /** Пользователь, от имени которого проверяется доступ к заданию. */
 export interface TaskViewer {
@@ -11,6 +16,12 @@ export interface TaskViewer {
 export interface TaskAccessTarget {
     userId: string
     groupId: string | null
+}
+
+/** Поля задания, нужные для правила закрытия с начислением поинтов (Issue #81). */
+export interface TaskPointsAccessTarget extends TaskAccessTarget {
+    points?: number | null
+    status?: 'OPEN' | 'CLOSED'
 }
 
 /**
@@ -46,6 +57,36 @@ export function canEditTask(viewer: TaskViewer, task: TaskAccessTarget): boolean
 /** Доступен ли пользователю переключатель «Для всей группы». */
 export function canCreateGroupTask(role: Role): boolean {
     return (GROUP_TASK_CREATOR_ROLES as readonly Role[]).includes(role)
+}
+
+/** Может ли роль выбирать любую группу для задания (Issue #81). */
+export function canChooseTaskGroup(role: Role): boolean {
+    return (GROUP_TASK_MANAGER_ROLES as readonly Role[]).includes(role)
+}
+
+/** Может ли роль назначать поинты и запускать ИИ-оценку (Issue #81). */
+export function canManageTaskPoints(role: Role): boolean {
+    return (GROUP_TASK_MANAGER_ROLES as readonly Role[]).includes(role)
+}
+
+/**
+ * Можно ли закрыть задание с начислением поинтов (Issue #81).
+ * Только TEACHER/ADMIN, только групповое задание с положительными поинтами
+ * и статусом OPEN.
+ */
+export function canCloseTaskWithPoints(
+    viewer: Pick<TaskViewer, 'role'>,
+    task: TaskPointsAccessTarget
+): boolean {
+    if (!canManageTaskPoints(viewer.role)) return false
+    if (task.groupId === null) return false
+    if ((task.points ?? 0) <= 0) return false
+    return (task.status ?? 'OPEN') === 'OPEN'
+}
+
+/** Получает ли роль поинты при закрытии задания. */
+export function isPointRecipient(role: Role): boolean {
+    return (POINT_RECIPIENT_ROLES as readonly Role[]).includes(role)
 }
 
 /**

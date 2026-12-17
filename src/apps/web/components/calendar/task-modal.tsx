@@ -24,6 +24,12 @@ interface TaskModalProps {
     todayIso: string
     /** Показывать ли переключатель «Для всей группы» в форме. */
     canCreateGroup?: boolean
+    /** Может ли пользователь выбрать любую группу (Issue #81). */
+    canChooseGroup?: boolean
+    /** Может ли пользователь назначать поинты (Issue #81). */
+    canManagePoints?: boolean
+    /** Список всех групп для выбора TEACHER/ADMIN (Issue #81). */
+    groups?: readonly { id: string; name: string }[]
     onClose: () => void
     /** Задача сохранена — нужно обновить календарь. */
     onSaved: (task: CalendarTask) => void
@@ -42,6 +48,9 @@ export function TaskModal({
     task: initialTask,
     todayIso,
     canCreateGroup = false,
+    canChooseGroup = false,
+    canManagePoints = false,
+    groups = [],
     onClose,
     onSaved,
     onDeleted,
@@ -125,6 +134,9 @@ export function TaskModal({
                                             task={task}
                                             todayIso={todayIso}
                                             canCreateGroup={canCreateGroup}
+                                            canChooseGroup={canChooseGroup}
+                                            canManagePoints={canManagePoints}
+                                            groups={groups}
                                             onClose={() => setIsEditing(false)}
                                             onSaved={handleSaved}
                                         />

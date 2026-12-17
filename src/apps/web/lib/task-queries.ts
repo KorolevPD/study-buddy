@@ -1,10 +1,12 @@
 import {
+    canCloseTaskWithPoints,
     canEditTask,
     parseIsoDate,
     taskVisibilityWhere,
     toIsoDate,
     type CalendarTask,
     type TaskAttachmentMeta,
+    type TaskStatus,
     type TaskViewer,
 } from '@workspace/lib'
 import { prisma } from '@/lib/prisma'
@@ -28,6 +30,9 @@ interface TaskRecord {
     endDate: Date
     /** Может отсутствовать в частичных выборках и тестовых записях. */
     attachments?: TaskAttachmentMeta[]
+    /** Поинты задания (Issue #81); отсутствуют в старых тестовых записях. */
+    points?: number | null
+    status?: TaskStatus
 }
 
 /** Приводит запись Prisma к сериализуемому виду с календарными датами. */
@@ -42,6 +47,14 @@ export function toCalendarTask(task: TaskRecord, viewer: TaskViewer): CalendarTa
         endDate: toIsoDate(task.endDate),
         groupId,
         canEdit: canEditTask(viewer, { userId: task.userId, groupId }),
+        points: task.points ?? null,
+        status: task.status ?? 'OPEN',
+        canClose: canCloseTaskWithPoints(viewer, {
+            userId: task.userId,
+            groupId,
+            points: task.points ?? null,
+            status: task.status ?? 'OPEN',
+        }),
         attachments: (task.attachments ?? []).map((attachment) => ({
             id: attachment.id,
             mimeType: attachment.mimeType,
@@ -75,6 +88,8 @@ export async function listTasksForUser(
             description: true,
             startDate: true,
             endDate: true,
+            points: true,
+            status: true,
             attachments: {
                 select: ATTACHMENT_SELECT,
                 orderBy: { position: 'asc' },
@@ -101,6 +116,8 @@ export async function listAllTasksForUser(viewer: TaskViewer): Promise<CalendarT
             description: true,
             startDate: true,
             endDate: true,
+            points: true,
+            status: true,
             attachments: {
                 select: ATTACHMENT_SELECT,
                 orderBy: { position: 'asc' },
@@ -134,6 +151,8 @@ export async function getTaskForUser(
             description: true,
             startDate: true,
             endDate: true,
+            points: true,
+            status: true,
             attachments: {
                 select: ATTACHMENT_SELECT,
                 orderBy: { position: 'asc' },

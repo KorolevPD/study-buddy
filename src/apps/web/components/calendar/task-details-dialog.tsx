@@ -86,6 +86,12 @@ export function TaskDetailsDialog({ task, onClose, onEdit, onDelete }: TaskDetai
                                 {task.groupId ? (
                                     <Badge variant="secondary">Для всей группы</Badge>
                                 ) : null}
+                                {task.points && task.points > 0 ? (
+                                    <Badge variant="secondary">{task.points} поинтов</Badge>
+                                ) : null}
+                                {task.status === 'CLOSED' ? (
+                                    <Badge>Закрыта</Badge>
+                                ) : null}
                             </DialogDescription>
                         </DialogHeader>
 

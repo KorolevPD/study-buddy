@@ -73,6 +73,19 @@ export const GROUP_TASK_CREATOR_ROLES = ['ADMIN', 'TEACHER', 'HEADMAN'] as const
 /** Роли, которые могут изменять любое групповое задание. */
 export const GROUP_TASK_MANAGER_ROLES = ['ADMIN', 'TEACHER'] as const
 
+/**
+ * Роли, которые могут назначать поинты и закрывать задания (Issue #81).
+ * Совпадает с ролями, управляющими групповыми заданиями.
+ */
+export const TASK_POINTS_MANAGER_ROLES = ['ADMIN', 'TEACHER'] as const
+
+/** Роли участников группы, которым начисляются поинты при закрытии задания. */
+export const POINT_RECIPIENT_ROLES = ['STUDENT', 'HEADMAN'] as const
+
+/** Минимальное и максимальное количество поинтов за задание (Issue #81). */
+export const TASK_POINTS_MIN = 1
+export const TASK_POINTS_MAX = 100_000
+
 /** RAG по документам программы (Issue #69): размер фрагмента текста PDF. */
 export const PROGRAM_RAG_CHUNK_MAX_CHARS = 1200
 

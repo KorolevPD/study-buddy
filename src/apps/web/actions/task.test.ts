@@ -7,11 +7,23 @@ const { prismaMock, authMock } = vi.hoisted(() => {
             updateMany: vi.fn(),
             update: vi.fn(),
             findFirst: vi.fn(),
+            findUnique: vi.fn(),
             deleteMany: vi.fn(),
             findMany: vi.fn(),
         },
         taskAttachment: {
             deleteMany: vi.fn(),
+        },
+        group: {
+            findUnique: vi.fn(),
+            findMany: vi.fn(),
+        },
+        user: {
+            findMany: vi.fn(),
+            updateMany: vi.fn(),
+        },
+        pointTransaction: {
+            createMany: vi.fn(),
         },
         $transaction: vi.fn(),
     }
@@ -28,6 +40,7 @@ vi.mock('@/lib/auth', () => authMock)
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 import {
+    closeTaskAction,
     createTaskAction,
     deleteTaskAction,
     deleteTaskAttachmentAction,
@@ -417,6 +430,9 @@ describe('Выборка задач за диапазон', () => {
                 endDate: '2026-12-06',
                 groupId: null,
                 canEdit: true,
+                points: null,
+                status: 'OPEN',
+                canClose: false,
                 attachments: [],
             },
         ])
@@ -728,5 +744,219 @@ describe('Групповые задания (Issue #59)', () => {
             groupId: 'g1',
             canEdit: false,
         })
+    })
+})
+
+
+describe('Поинты и выбор группы преподавателем (Issue #81)', () => {
+    const TEACHER = {
+        ...USER,
+        id: 't1',
+        role: 'TEACHER' as const,
+        groupId: null,
+    }
+
+    it('должен позволять TEACHER выбрать любую группу и сохранить поинты', async () => {
+        // Дано: преподаватель не состоит в группе g2, но выбирает её для задания
+        authMock.getCurrentUser.mockResolvedValue(TEACHER)
+        prismaMock.group.findUnique.mockResolvedValue({ id: 'g2' })
+        prismaMock.task.create.mockResolvedValue({
+            ...TASK_RECORD,
+            userId: 't1',
+            groupId: 'g2',
+            points: 250,
+            status: 'OPEN',
+        })
+
+        // Когда: он отправляет форму с группой g2 и поинтами 250
+        const result = await createTaskAction(
+            taskFormData({ groupId: 'g2', points: '250' })
+        )
+
+        // Тогда: задание привязано к выбранной группе и сохраняет поинты
+        expect(result.ok).toBe(true)
+        if (!result.ok) throw new Error('ожидался успех')
+        expect(result.task).toMatchObject({
+            groupId: 'g2',
+            points: 250,
+            status: 'OPEN',
+        })
+        const createArgs = prismaMock.task.create.mock.calls[0]?.[0] as {
+            data: { groupId?: string | null; points?: number | null }
+        }
+        expect(createArgs.data.groupId).toBe('g2')
+        expect(createArgs.data.points).toBe(250)
+    })
+
+    it('должен отклонять несуществующую группу при создании задания', async () => {
+        // Дано: TEACHER указал несуществующий id группы
+        authMock.getCurrentUser.mockResolvedValue(TEACHER)
+        prismaMock.group.findUnique.mockResolvedValue(null)
+
+        // Когда: он отправляет форму
+        const result = await createTaskAction(
+            taskFormData({ groupId: 'missing', points: '100' })
+        )
+
+        // Тогда: ошибка по полю groupId, задание не создаётся
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.fieldErrors?.groupId).toBe('Группа не найдена')
+        expect(prismaMock.task.create).not.toHaveBeenCalled()
+    })
+
+    it('должен сохранять изменённые преподавателем поинты при редактировании', async () => {
+        // Дано: преподаватель редактирует групповое задание
+        authMock.getCurrentUser.mockResolvedValue(TEACHER)
+        prismaMock.group.findUnique.mockResolvedValue({ id: 'g2' })
+        prismaMock.task.findFirst.mockResolvedValue({
+            ...TASK_RECORD,
+            userId: 't1',
+            groupId: 'g2',
+            points: 100,
+            attachments: [],
+        })
+        prismaMock.task.update.mockResolvedValue({
+            ...TASK_RECORD,
+            userId: 't1',
+            groupId: 'g2',
+            points: 420,
+            status: 'OPEN',
+        })
+
+        // Когда: форма отправлена с новым значением 420
+        const result = await updateTaskAction(
+            taskFormData({ id: 't1', groupId: 'g2', points: '420' })
+        )
+
+        // Тогда: в БД уходит введённое преподавателем число
+        expect(result.ok).toBe(true)
+        const updateArgs = prismaMock.task.update.mock.calls[0]?.[0] as {
+            data: { points?: number | null; groupId?: string | null }
+        }
+        expect(updateArgs.data.points).toBe(420)
+        expect(updateArgs.data.groupId).toBe('g2')
+    })
+
+    it('не должен сохранять поинты и произвольную группу от имени студента', async () => {
+        // Дано: студент подставляет groupId и points
+        prismaMock.task.create.mockResolvedValue(TASK_RECORD)
+
+        // Когда: форма отправлена
+        await createTaskAction(taskFormData({ groupId: 'g2', points: '999' }))
+
+        // Тогда: ни группа, ни поинты не записываются
+        const createArgs = prismaMock.task.create.mock.calls[0]?.[0] as {
+            data: Record<string, unknown>
+        }
+        expect(createArgs.data).not.toHaveProperty('groupId')
+        expect(createArgs.data).not.toHaveProperty('points')
+    })
+})
+
+describe('Закрытие задания с начислением поинтов (Issue #81)', () => {
+    const TEACHER = {
+        ...USER,
+        id: 't1',
+        role: 'TEACHER' as const,
+        groupId: null,
+    }
+
+    it('должен закрывать задание и начислять поинты студентам и старосте группы', async () => {
+        // Дано: TEACHER закрывает групповое задание с поинтами 150
+        authMock.getCurrentUser.mockResolvedValue(TEACHER)
+        prismaMock.task.updateMany.mockResolvedValue({ count: 1 })
+        prismaMock.task.findUnique.mockResolvedValue({
+            id: 't1',
+            groupId: 'g1',
+            points: 150,
+        })
+        prismaMock.user.findMany.mockResolvedValue([{ id: 's1' }, { id: 'h1' }])
+        prismaMock.pointTransaction.createMany.mockResolvedValue({ count: 2 })
+        prismaMock.user.updateMany.mockResolvedValue({ count: 2 })
+
+        // Когда: он нажимает закрытие задания
+        const result = await closeTaskAction({ id: 't1' })
+
+        // Тогда: статус меняется только у открытого группового задания с поинтами
+        expect(result.ok).toBe(true)
+        expect(prismaMock.task.updateMany).toHaveBeenCalledWith({
+            where: {
+                id: 't1',
+                groupId: { not: null },
+                points: { gt: 0 },
+                status: 'OPEN',
+            },
+            data: expect.objectContaining({ status: 'CLOSED' }),
+        })
+
+        // И начисления получают только STUDENT и HEADMAN группы
+        expect(prismaMock.user.findMany).toHaveBeenCalledWith({
+            where: {
+                groupId: 'g1',
+                role: { in: ['STUDENT', 'HEADMAN'] },
+            },
+            select: { id: true },
+        })
+        expect(prismaMock.pointTransaction.createMany).toHaveBeenCalledWith({
+            data: [
+                expect.objectContaining({ userId: 's1', taskId: 't1', amount: 150 }),
+                expect.objectContaining({ userId: 'h1', taskId: 't1', amount: 150 }),
+            ],
+        })
+        expect(prismaMock.user.updateMany).toHaveBeenCalledWith({
+            where: { id: { in: ['s1', 'h1'] } },
+            data: { pointsBalance: { increment: 150 } },
+        })
+    })
+
+    it('не должен создавать новые начисления при повторном закрытии', async () => {
+        // Дано: задание уже закрыто — атомарное обновление не нашло OPEN-задачу
+        authMock.getCurrentUser.mockResolvedValue(TEACHER)
+        prismaMock.task.updateMany.mockResolvedValue({ count: 0 })
+
+        // Когда: преподаватель повторно вызывает закрытие
+        const result = await closeTaskAction({ id: 't1' })
+
+        // Тогда: ошибка, начислений и изменения балансов нет
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toBe('Задание уже закрыто или недоступно для закрытия')
+        expect(prismaMock.pointTransaction.createMany).not.toHaveBeenCalled()
+        expect(prismaMock.user.updateMany).not.toHaveBeenCalled()
+    })
+
+    it('не должен позволять студенту или старосте закрыть задание напрямую', async () => {
+        // Дано: студент вызывает Server Action напрямую
+        authMock.getCurrentUser.mockResolvedValue(USER)
+
+        // Когда: он передаёт id задания
+        const result = await closeTaskAction({ id: 't1' })
+
+        // Тогда: сервер отклоняет действие без обращения к БД
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toBe('Недостаточно прав для закрытия задания')
+        expect(prismaMock.$transaction).not.toHaveBeenCalled()
+    })
+
+    it('не должен закрывать личное задание или задание без поинтов', async () => {
+        // Дано: TEACHER передаёт id личной задачи/задачи без поинтов
+        authMock.getCurrentUser.mockResolvedValue(TEACHER)
+        prismaMock.task.updateMany.mockResolvedValue({ count: 0 })
+
+        // Когда: он вызывает закрытие
+        const result = await closeTaskAction({ id: 'personal' })
+
+        // Тогда: условие в where отсекает такие задания, начислений нет
+        expect(result.ok).toBe(false)
+        const args = prismaMock.task.updateMany.mock.calls[0]?.[0] as {
+            where: Record<string, unknown>
+        }
+        expect(args.where).toMatchObject({
+            groupId: { not: null },
+            points: { gt: 0 },
+        })
+        expect(prismaMock.pointTransaction.createMany).not.toHaveBeenCalled()
     })
 })

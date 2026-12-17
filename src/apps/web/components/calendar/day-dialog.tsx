@@ -27,6 +27,12 @@ interface DayDialogProps {
     todayIso: string
     /** Показывать ли переключатель «Для всей группы». */
     canCreateGroup?: boolean
+    /** Может ли пользователь выбрать любую группу (Issue #81). */
+    canChooseGroup?: boolean
+    /** Может ли пользователь назначать поинты (Issue #81). */
+    canManagePoints?: boolean
+    /** Список всех групп для выбора TEACHER/ADMIN (Issue #81). */
+    groups?: readonly { id: string; name: string }[]
     onClose: () => void
     onSaved: (task: CalendarTask) => void
     /** Клик по задаче открывает единое модальное окно задачи. */
@@ -47,6 +53,9 @@ export function DayDialog({
     tasks,
     todayIso,
     canCreateGroup = false,
+    canChooseGroup = false,
+    canManagePoints = false,
+    groups = [],
     onClose,
     onSaved,
     onTaskOpen,
@@ -114,6 +123,14 @@ export function DayDialog({
                                                     )}
                                                 />
                                                 <span className="truncate">{task.title}</span>
+                                                {task.points && task.points > 0 ? (
+                                                    <span
+                                                        data-testid="day-task-points"
+                                                        className="ms-auto shrink-0 text-xs font-medium text-muted-foreground"
+                                                    >
+                                                        {task.points} поинтов
+                                                    </span>
+                                                ) : null}
                                             </button>
                                         </li>
                                     )
@@ -152,6 +169,9 @@ export function DayDialog({
                             defaultDate={dateIso}
                             todayIso={todayIso}
                             canCreateGroup={canCreateGroup}
+                            canChooseGroup={canChooseGroup}
+                            canManagePoints={canManagePoints}
+                            groups={groups}
                             onClose={() => setMode('list')}
                             onSaved={(task) => {
                                 onSaved(task)

@@ -49,6 +49,12 @@ interface CalendarViewProps {
     initialError?: string
     /** Роли TEACHER/HEADMAN/ADMIN могут создавать задания для всей группы. */
     canCreateGroup?: boolean
+    /** TEACHER/ADMIN могут выбрать любую группу (Issue #81). */
+    canChooseGroup?: boolean
+    /** TEACHER/ADMIN могут назначать поинты (Issue #81). */
+    canManagePoints?: boolean
+    /** Список всех учебных групп для выбора (Issue #81). */
+    groups?: readonly { id: string; name: string }[]
 }
 
 /** Клиентская часть календаря: навигация по месяцам, задачи, окно дня. */
@@ -60,6 +66,9 @@ export function CalendarView({
     initialTasks,
     initialError,
     canCreateGroup = false,
+    canChooseGroup = false,
+    canManagePoints = false,
+    groups = [],
 }: CalendarViewProps) {
     const isDesktop = useIsDesktop()
 
@@ -301,6 +310,14 @@ export function CalendarView({
                                             )}
                                         />
                                         <span className="truncate">{task.title}</span>
+                                        {task.points && task.points > 0 ? (
+                                            <span
+                                                data-testid="mobile-task-points"
+                                                className="shrink-0 text-xs font-medium text-muted-foreground"
+                                            >
+                                                {task.points} поинтов
+                                            </span>
+                                        ) : null}
                                         {task.groupId ? (
                                             <span className="ms-auto shrink-0 text-xs text-muted-foreground">
                                                 Группа
@@ -321,6 +338,9 @@ export function CalendarView({
                     tasks={getTasksForDay(tasks, dayDialog.date, todayIso)}
                     todayIso={todayIso}
                     canCreateGroup={canCreateGroup}
+                    canChooseGroup={canChooseGroup}
+                    canManagePoints={canManagePoints}
+                    groups={groups}
                     onClose={() => setDayDialog(null)}
                     onSaved={applyTask}
                     onTaskOpen={(task) => setTaskModal(task)}
@@ -332,6 +352,9 @@ export function CalendarView({
                     task={taskModal}
                     todayIso={todayIso}
                     canCreateGroup={canCreateGroup}
+                    canChooseGroup={canChooseGroup}
+                    canManagePoints={canManagePoints}
+                    groups={groups}
                     onClose={() => setTaskModal(null)}
                     onSaved={applyTask}
                     onDeleted={removeTask}
@@ -346,6 +369,9 @@ export function CalendarView({
                     defaultDate={formState.mode === 'create' ? formState.date : undefined}
                     todayIso={todayIso}
                     canCreateGroup={canCreateGroup}
+                    canChooseGroup={canChooseGroup}
+                    canManagePoints={canManagePoints}
+                    groups={groups}
                     onClose={() => setFormState(null)}
                     onSaved={applyTask}
                 />

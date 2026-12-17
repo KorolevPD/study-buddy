@@ -35,10 +35,10 @@ import {
     uploadAvatarAction,
 } from './profile'
 
-function sessionToken(): string {
+function sessionToken(role: 'STUDENT' | 'HEADMAN' | 'TEACHER' | 'ADMIN' = 'STUDENT'): string {
     return signSession({
         userId: 'u1',
-        role: 'STUDENT',
+        role,
         exp: Math.floor(Date.now() / 1000) + 3600,
     })
 }
@@ -376,6 +376,51 @@ describe('Сохранение группы и специальности', () =
 
         // Тогда: действие отклонено, БД не меняется
         expect(result).toEqual({ ok: false, formError: 'Требуется авторизация' })
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+    })
+
+    it('не должен сохранять студенческую информацию пользователю с ролью TEACHER', async () => {
+        // Дано: пользователь авторизован как преподаватель
+        cookieStore.get.mockReturnValue({
+            name: SESSION_COOKIE,
+            value: sessionToken('TEACHER'),
+        })
+        prismaMock.user.findUnique.mockResolvedValue({
+            ...AUTH_USER,
+            role: 'TEACHER',
+        })
+
+        // Когда: клиент напрямую вызывает сохранение студенческой информации
+        const result = await updateStudentInfoAction({ groupId: 'g1', programId: 'p1' })
+
+        // Тогда: действие отклонено, БД не меняется
+        expect(result).toEqual({
+            ok: false,
+            formError: 'Информация о студенте доступна только студентам и старостам',
+        })
+        expect(prismaMock.user.update).not.toHaveBeenCalled()
+    })
+
+    it('не должен сохранять студенческую информацию пользователю с ролью ADMIN', async () => {
+        // Дано: пользователь авторизован как администратор
+        cookieStore.get.mockReturnValue({
+            name: SESSION_COOKIE,
+            value: sessionToken('ADMIN'),
+        })
+        prismaMock.user.findUnique.mockResolvedValue({
+            ...AUTH_USER,
+            role: 'ADMIN',
+        })
+
+        // Когда: клиент напрямую вызывает сохранение студенческой информации
+        const result = await updateStudentInfoAction({ groupId: 'g1', programId: 'p1' })
+
+        // Тогда: действие отклонено, БД не меняется
+        expect(result.ok).toBe(false)
+        if (result.ok) throw new Error('ожидалась ошибка')
+        expect(result.formError).toBe(
+            'Информация о студенте доступна только студентам и старостам'
+        )
         expect(prismaMock.user.update).not.toHaveBeenCalled()
     })
 

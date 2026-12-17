@@ -28,6 +28,14 @@ enum AIMessageRole {
 enum AIUsageKind {
   CHAT
   RECOGNITION
+  POINTS_ESTIMATE
+}
+
+// Статус задания (Issue #81): OPEN — задание активно, CLOSED — закрыто
+// преподавателем/администратором с начислением поинтов группе.
+enum TaskStatus {
+  OPEN
+  CLOSED
 }
 
 model User {
@@ -51,6 +59,7 @@ model User {
   tasks               Task[]
   aiChats             AIChat[]
   aiUsageLogs         AIUsageLog[]
+  pointTransactions   PointTransaction[]
   redemptions         Redemption[]
   group               Group?               @relation(fields: [groupId], references: [id], onDelete: SetNull)
   program             StudyProgram?        @relation(fields: [programId], references: [id], onDelete: SetNull)
@@ -145,15 +154,40 @@ model Task {
   description String?
   startDate   DateTime @db.Date
   endDate     DateTime @db.Date
+  // Поинты за групповое задание (Issue #81). null — задание без поинтов.
+  points      Int?
+  // Статус закрытия задания преподавателем/администратором (Issue #81).
+  status      TaskStatus @default(OPEN)
+  closedAt    DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   aiChats     AIChat[]
   attachments TaskAttachment[]
   usageLogs   AIUsageLog[]
+  pointTransactions PointTransaction[]
 
   @@index([userId, startDate, endDate])
   @@index([groupId, startDate, endDate])
+}
+
+// История начислений поинтов (Issue #81). Запись создаётся при закрытии
+// задания преподавателем/администратором; уникальность пары (taskId, userId)
+// защищает от повторного начисления одному пользователю за одно задание.
+// По решению Аналитика в Issue #81 поинты доступны сразу: availableAt = createdAt.
+model PointTransaction {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId      String
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  amount      Int
+  createdAt   DateTime @default(now())
+  availableAt DateTime @default(now())
+
+  @@unique([taskId, userId])
+  @@index([userId, availableAt])
+  @@index([taskId])
 }
 
 // Изображение, прикреплённое к заданию (Issue #59).

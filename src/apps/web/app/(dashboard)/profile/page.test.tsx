@@ -37,7 +37,7 @@ const USER = {
     id: 'u1',
     email: 'anna@urfu.ru',
     name: 'Анна',
-    role: 'STUDENT' as const,
+    role: 'STUDENT' as 'ADMIN' | 'TEACHER' | 'HEADMAN' | 'STUDENT',
     avatarUrl: null as string | null,
     groupId: 'g1' as string | null,
     programId: 'p1' as string | null,
@@ -130,5 +130,49 @@ describe('Страница /profile', () => {
         expect(
             within(form).getByRole('combobox', { name: 'Специальность' })
         ).toBeInTheDocument()
+    })
+})
+
+
+describe('Страница /profile: блоки по ролям', () => {
+    it('не должен показывать блок «Информация о студенте» преподавателю, показывая группы', async () => {
+        // Дано: пользователь с ролью TEACHER
+        // Когда: открывается /profile
+        await renderPage({ role: 'TEACHER', groupId: null, programId: null })
+
+        // Тогда: студенческого блока нет, вместо него — список групп
+        expect(
+            screen.queryByRole('heading', { name: 'Информация о студенте' })
+        ).not.toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: 'Группы' })).toBeInTheDocument()
+        const list = screen.getByRole('list', { name: 'Список групп' })
+        expect(within(list).getByText('РИ-101')).toBeInTheDocument()
+        expect(screen.getByText('Преподаватель')).toBeInTheDocument()
+    })
+
+    it('не должен показывать блок «Информация о студенте» администратору', async () => {
+        // Дано: пользователь с ролью ADMIN
+        // Когда: открывается /profile
+        await renderPage({ role: 'ADMIN', groupId: null, programId: null })
+
+        // Тогда: студенческого блока нет, показан блок «Группы»
+        expect(
+            screen.queryByRole('heading', { name: 'Информация о студенте' })
+        ).not.toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: 'Группы' })).toBeInTheDocument()
+    })
+
+    it('должен показывать блок «Информация о студенте» старосте', async () => {
+        // Дано: пользователь с ролью HEADMAN
+        // Когда: открывается /profile
+        await renderPage({ role: 'HEADMAN' })
+
+        // Тогда: блок выбора группы и специальности остаётся доступным
+        expect(
+            screen.getByRole('heading', { name: 'Информация о студенте' })
+        ).toBeInTheDocument()
+        expect(
+            screen.queryByRole('heading', { name: 'Группы' })
+        ).not.toBeInTheDocument()
     })
 })
