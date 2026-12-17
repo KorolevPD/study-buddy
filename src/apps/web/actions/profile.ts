@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import {
     changePasswordSchema,
     fieldErrorsFromZod,
+    studentInfoSchema,
     updateNameSchema,
     validateAvatarFile,
     AVATAR_EMPTY_ERROR,
@@ -16,6 +17,9 @@ import { prisma } from '@/lib/prisma'
 const AUTH_ERROR = 'Требуется авторизация'
 const AVATAR_UPLOAD_ERROR = 'Не удалось загрузить аватар'
 const AVATAR_DELETE_ERROR = 'Не удалось удалить фото'
+const GROUP_NOT_FOUND_ERROR = 'Выбранная группа не найдена'
+const PROGRAM_NOT_FOUND_ERROR = 'Выбранная программа не найдена'
+const STUDENT_INFO_SAVE_ERROR = 'Не удалось сохранить данные. Попробуйте снова.'
 
 /** Аватар виден в хедере на всех страницах `(dashboard)`, поэтому обновляем и layout. */
 function revalidateAvatarViews(): void {
@@ -42,6 +46,65 @@ export async function updateNameAction(input: unknown): Promise<ActionResult> {
 
     revalidatePath('/profile')
     return { ok: true, message: 'Имя сохранено' }
+}
+
+/**
+ * Сохранение блока «Информация о студенте»: учебная группа и специальность.
+ * Обе связи проверяются на существование до записи; при ошибке БД ранее
+ * сохранённые значения не меняются (одна атомарная операция update).
+ */
+export async function updateStudentInfoAction(input: unknown): Promise<ActionResult> {
+    const user = await getCurrentUser()
+    if (!user) {
+        return { ok: false, formError: AUTH_ERROR }
+    }
+
+    const parsed = studentInfoSchema.safeParse(input)
+    if (!parsed.success) {
+        return { ok: false, fieldErrors: fieldErrorsFromZod(parsed.error) }
+    }
+
+    const { groupId, programId } = parsed.data
+
+    if (groupId !== null) {
+        const group = await prisma.group.findUnique({
+            where: { id: groupId },
+            select: { id: true },
+        })
+        if (!group) {
+            return {
+                ok: false,
+                formError: GROUP_NOT_FOUND_ERROR,
+                fieldErrors: { groupId: GROUP_NOT_FOUND_ERROR },
+            }
+        }
+    }
+
+    if (programId !== null) {
+        const program = await prisma.studyProgram.findUnique({
+            where: { id: programId },
+            select: { id: true },
+        })
+        if (!program) {
+            return {
+                ok: false,
+                formError: PROGRAM_NOT_FOUND_ERROR,
+                fieldErrors: { programId: PROGRAM_NOT_FOUND_ERROR },
+            }
+        }
+    }
+
+    try {
+        await prisma.user.update({
+            where: { id: user.id },
+            data: { groupId, programId },
+        })
+    } catch {
+        return { ok: false, formError: STUDENT_INFO_SAVE_ERROR }
+    }
+
+    revalidatePath('/profile')
+    return { ok: true, message: 'Данные студента сохранены' }
 }
 
 /** Смена пароля: требуется верный текущий пароль. */

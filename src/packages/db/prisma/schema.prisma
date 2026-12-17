@@ -51,10 +51,23 @@ model User {
   tasks               Task[]
   aiChats             AIChat[]
   aiUsageLogs         AIUsageLog[]
+  group               Group?               @relation(fields: [groupId], references: [id], onDelete: SetNull)
   program             StudyProgram?        @relation(fields: [programId], references: [id], onDelete: SetNull)
 
   @@index([groupId])
   @@index([programId])
+}
+
+// Учебная группа (Issue #58). Список заводит администратор, студент выбирает
+// свою группу в профиле. Удаление группы не удаляет студентов: FK сбрасывает
+// User.groupId в null (onDelete: SetNull).
+model Group {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users User[]
 }
 
 // Образовательная программа УрФУ, загруженная из каталога (Issue #54).
@@ -124,9 +137,8 @@ model Task {
   id          String   @id @default(cuid())
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // Групповое задание (Issue #59): null — личная задача, иначе id группы,
-  // которой задание видно целиком. Отдельной модели Group пока нет —
-  // groupId совпадает с User.groupId.
+  // Групповое задание (Issue #59): null — личная задача, иначе id группы
+  // (Group.id, Issue #58), которой задание видно целиком.
   groupId     String?
   title       String
   description String?
