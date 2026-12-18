@@ -280,3 +280,52 @@ describe('Полоса недели: интерактивность дней', (
         expect(link).toHaveClass('dark:text-primary')
     })
 })
+
+describe('Полоса недели: оформление рамки (Issue #93)', () => {
+    it('должен окружать каждую из семи ячеек дней лаймовым свечением и такой же рамкой, как у остальных блоков', () => {
+        // Дано/Когда: открыт дашборд
+        render(<WeekStrip days={DAYS} tasks={TASKS} todayIso={TODAY} />)
+
+        // Тогда: свечение есть у всех семи дней, у каждой ячейки — внешнее лаймовое кольцо
+        expect(screen.getAllByTestId('window-glow')).toHaveLength(7)
+        for (const day of DAYS) {
+            const cell = document.querySelector(`[data-date="${day.iso}"]`) as HTMLElement
+            expect(cell).toHaveClass('ring-primary/10')
+        }
+
+        // Тогда: у остальных (не сегодняшних) дней — тонкая лаймовая граница
+        for (const day of DAYS.filter((item) => item.iso !== TODAY)) {
+            const cell = document.querySelector(`[data-date="${day.iso}"]`) as HTMLElement
+            expect(cell).toHaveClass('border-primary/30')
+        }
+    })
+
+    it('должен сохранять выделение сегодняшнего дня и не заменять его градиентной рамкой', () => {
+        // Дано/Когда: 9 декабря — сегодня
+        render(<WeekStrip days={DAYS} tasks={TASKS} todayIso={TODAY} />)
+
+        // Тогда: лаймовая заливка и её собственная граница остаются, градиентной рамки нет
+        const todayCell = document.querySelector('[data-today="true"]') as HTMLElement
+        expect(todayCell).toHaveClass('bg-primary')
+        expect(todayCell).toHaveClass('text-primary-foreground')
+        expect(todayCell).toHaveClass('border-primary')
+        expect(todayCell).not.toHaveClass('border-primary/30')
+    })
+
+    it('должен сохранять скругление, минимальную высоту и фоновый цвет ячеек дней', () => {
+        // Дано/Когда: открыт дашборд
+        render(<WeekStrip days={DAYS} tasks={TASKS} todayIso={TODAY} />)
+
+        // Тогда: размеры (`rounded-xl`, `min-h-20`) прежние у всех ячеек,
+        // а фон `bg-background` сохранён у остальных дней (у «сегодня» — заливка `bg-primary`)
+        for (const day of DAYS) {
+            const cell = document.querySelector(`[data-date="${day.iso}"]`) as HTMLElement
+            expect(cell).toHaveClass('rounded-xl')
+            expect(cell).toHaveClass('min-h-20')
+        }
+        for (const day of DAYS.filter((item) => item.iso !== TODAY)) {
+            const cell = document.querySelector(`[data-date="${day.iso}"]`) as HTMLElement
+            expect(cell).toHaveClass('bg-background')
+        }
+    })
+})
