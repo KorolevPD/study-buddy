@@ -353,7 +353,8 @@ function TaskSegment({
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
-                className="group/edge absolute top-0 left-0 z-20 h-full w-[25px] cursor-ew-resize"
+                className="group/edge absolute top-0 left-0 z-20 h-full w-[25px] max-w-[35%] cursor-ew-resize"
+
             >
                 <span
                     aria-hidden="true"
@@ -369,7 +370,8 @@ function TaskSegment({
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
-                className="group/edge absolute top-0 right-0 z-20 h-full w-[25px] cursor-ew-resize"
+                className="group/edge absolute top-0 right-0 z-20 h-full w-[25px] max-w-[35%] cursor-ew-resize"
+
             >
                 <span
                     aria-hidden="true"
