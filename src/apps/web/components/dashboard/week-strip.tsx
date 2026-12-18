@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { formatDateLabel, getDayOfMonth, WEEKDAY_LABELS, type CalendarTask } from '@workspace/lib'
 import { cn } from '@workspace/ui/lib/utils'
 import { useIsDesktop } from '@/lib/use-media-query'
+import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
 import { DayDialog } from '../calendar/day-dialog'
 import { formatTaskCount, getTasksForDay } from '../calendar/calendar-layout'
 import { TaskModal } from '../calendar/task-modal'
@@ -104,58 +105,68 @@ export function WeekStrip({
                     const count = dayTasks.length
                     const hasTasks = count > 0
 
+                    // Оформление окна как у остальных блоков дашборда (Issue #93):
+                    // у «сегодня» сохраняется лаймовая заливка и её собственная граница,
+                    // у остальных дней — тонкая лаймовая рамка и внешнее кольцо.
+                    // `bg-background` делают ячейку непрозрачной, чтобы свечение
+                    // читалось только по краю и не тонировало ячейку изнутри.
                     const cellClassName = cn(
-                        'flex min-h-20 min-w-0 cursor-pointer flex-col items-center gap-1 rounded-xl border px-1 py-2 text-center transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none sm:px-2 sm:py-3 motion-reduce:transition-none',
+                        'flex min-h-20 min-w-0 cursor-pointer flex-col items-center gap-1 rounded-xl border bg-background px-1 py-2 text-center transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none sm:px-2 sm:py-3 motion-reduce:transition-none',
+                        isToday ? 'relative ring-1 ring-primary/10' : WINDOW_SURFACE_CLASS,
                         isToday && 'border-primary bg-primary text-primary-foreground',
                         !isToday && 'hover:bg-muted/60',
                         isToday && 'hover:bg-primary/90'
                     )
 
                     return (
-                        <button
-                            key={iso}
-                            type="button"
-                            data-date={iso}
-                            data-today={isToday ? 'true' : undefined}
-                            aria-label={
-                                hasTasks
-                                    ? `Задачи на ${formatDateLabel(iso)}, ${formatTaskCount(count)}`
-                                    : `Добавить задачу на ${formatDateLabel(iso)}`
-                            }
-                            onClick={() => handleDayClick(iso)}
-                            className={cellClassName}
-                        >
-                            <span className="text-xs font-medium">
-                                {WEEKDAY_LABELS[index]}
-                            </span>
-                            <span className="text-base font-semibold tabular-nums sm:text-lg">
-                                {getDayOfMonth(iso)}
-                            </span>
-                            {hasTasks ? (
-                                <span
-                                    className={cn(
-                                        'text-[10px] leading-tight break-words',
-                                        isToday
-                                            ? 'text-primary-foreground'
-                                            : 'text-muted-foreground'
-                                    )}
-                                >
-                                    {formatTaskCount(count)}
+                        // Свечение уменьшено относительно крупных блоков, чтобы на
+                        // плотной сетке (`gap-1`) оно не перекрывало соседние ячейки.
+                        <div key={iso} className="relative">
+                            <WindowGlow className="-inset-1 rounded-xl blur-md" />
+                            <button
+                                type="button"
+                                data-date={iso}
+                                data-today={isToday ? 'true' : undefined}
+                                aria-label={
+                                    hasTasks
+                                        ? `Задачи на ${formatDateLabel(iso)}, ${formatTaskCount(count)}`
+                                        : `Добавить задачу на ${formatDateLabel(iso)}`
+                                }
+                                onClick={() => handleDayClick(iso)}
+                                className={cn(cellClassName, 'h-full w-full')}
+                            >
+                                <span className="text-xs font-medium">
+                                    {WEEKDAY_LABELS[index]}
                                 </span>
-                            ) : (
-                                <span
-                                    className={cn(
-                                        'flex flex-1 items-center justify-center text-center text-[10px] leading-tight',
-                                        isToday
-                                            ? 'text-primary-foreground'
-                                            : 'text-muted-foreground'
-                                    )}
-                                >
-                                    <span className="sm:hidden">+</span>
-                                    <span className="hidden sm:inline">+Добавить задачу</span>
+                                <span className="text-base font-semibold tabular-nums sm:text-lg">
+                                    {getDayOfMonth(iso)}
                                 </span>
-                            )}
-                        </button>
+                                {hasTasks ? (
+                                    <span
+                                        className={cn(
+                                            'text-[10px] leading-tight break-words',
+                                            isToday
+                                                ? 'text-primary-foreground'
+                                                : 'text-muted-foreground'
+                                        )}
+                                    >
+                                        {formatTaskCount(count)}
+                                    </span>
+                                ) : (
+                                    <span
+                                        className={cn(
+                                            'flex flex-1 items-center justify-center text-center text-[10px] leading-tight',
+                                            isToday
+                                                ? 'text-primary-foreground'
+                                                : 'text-muted-foreground'
+                                        )}
+                                    >
+                                        <span className="sm:hidden">+</span>
+                                        <span className="hidden sm:inline">+Добавить задачу</span>
+                                    </span>
+                                )}
+                            </button>
+                        </div>
                     )
                 })}
             </div>
