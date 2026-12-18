@@ -2,6 +2,9 @@ import Link from 'next/link'
 import { Badge } from '@workspace/ui/components/badge'
 import { buttonVariants } from '@workspace/ui/components/button'
 
+/** Заголовок вкладки: «Доступ запрещён». */
+export const metadata = { title: 'Доступ запрещён' }
+
 export default function ForbiddenPage() {
     return (
         <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
