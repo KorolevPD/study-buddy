@@ -406,6 +406,7 @@ export function CalendarGrid({
     /** Текущая дорожка растягиваемой задачи в каждой неделе. */
     const resizeLaneByWeekRef = useRef<Map<string, number>>(new Map())
     const resizeTaskIdRef = useRef<string | null>(null)
+    const taskIdsRef = useRef<Set<string> | null>(null)
 
     const viewKey = `${year}-${month}`
     const previousViewKeyRef = useRef(viewKey)
@@ -417,7 +418,29 @@ export function CalendarGrid({
         previewLanesRef.current = null
         resizeLaneByWeekRef.current = new Map()
         resizeTaskIdRef.current = null
+        taskIdsRef.current = null
     }, [viewKey])
+
+    useEffect(() => {
+        const currentIds = new Set(tasks.map((task) => task.id))
+        const previousIds = taskIdsRef.current
+        taskIdsRef.current = currentIds
+        if (!previousIds) return
+
+        // Удалённая карточка не должна оставлять пустую дорожку: сбрасываем
+        // зафиксированные при растягивании дорожки, чтобы остальные задачи
+        // перестроились компактно по приоритету.
+        const hasRemovedTask = [...previousIds].some((id) => !currentIds.has(id))
+        if (!hasRemovedTask) return
+
+        setLaneOverridesByWeek(new Map())
+        previewLanesRef.current = null
+        resizeLaneByWeekRef.current = new Map()
+        resizeTaskIdRef.current = null
+        setResizePreview((current) =>
+            current && !currentIds.has(current.taskId) ? null : current
+        )
+    }, [tasks])
 
     const displayTasks = resizePreview
         ? tasks.map((task) =>

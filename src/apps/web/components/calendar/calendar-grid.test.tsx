@@ -78,7 +78,7 @@ function renderGrid(
     const onDayClick = vi.fn()
     const onTaskClick = vi.fn()
     const onAddTask = vi.fn()
-    const { container } = render(
+    const { container, rerender } = render(
         <CalendarGrid
             year={2026}
             month={11}
@@ -91,7 +91,22 @@ function renderGrid(
             onResizeTask={handlers.onResizeTask}
         />
     )
-    return { onDayClick, onTaskClick, onAddTask, container }
+    function rerenderGrid(nextTasks: CalendarTask[]) {
+        rerender(
+            <CalendarGrid
+                year={2026}
+                month={11}
+                todayIso="2026-12-04"
+                tasks={nextTasks}
+                onDayClick={onDayClick}
+                onTaskClick={onTaskClick}
+                onAddTask={onAddTask}
+                onMoveTask={handlers.onMoveTask}
+                onResizeTask={handlers.onResizeTask}
+            />
+        )
+    }
+    return { onDayClick, onTaskClick, onAddTask, container, rerender: rerenderGrid }
 }
 
 /** Прямоугольник сетки: 7 колонок по 100px и строки по 100px. */
@@ -856,6 +871,47 @@ describe('Перетаскивание и растягивание задач', 
         // Тогда: A не отжимается обратно на верхнюю дорожку, пока её удерживают
         expect(container.querySelector('[data-task-id="a"]')).toHaveAttribute('data-lane', '1')
         expect(container.querySelector('[data-task-id="b"]')).toHaveAttribute('data-lane', '0')
+        rectSpy.mockRestore()
+    })
+
+    it('должен сдвигать оставшиеся задачи на свободную дорожку после удаления карточки', () => {
+        // Дано: A растянута на день B, из-за чего A зафиксирована на дорожке 1, а B — на 0
+        const taskA: CalendarTask = {
+            id: 'a',
+            title: 'А',
+            description: null,
+            startDate: '2026-12-04',
+            endDate: '2026-12-04',
+        }
+        const taskB: CalendarTask = {
+            id: 'b',
+            title: 'Б',
+            description: null,
+            startDate: '2026-12-05',
+            endDate: '2026-12-05',
+        }
+        const rectSpy = mockGridRects()
+        const { container, rerender } = renderGrid([taskA, taskB], {
+            onResizeTask: vi.fn(),
+        })
+
+        const handle = screen.getByRole('button', {
+            name: 'Изменить дату окончания задачи «А»',
+        })
+        fireEvent.pointerDown(handle, { button: 0, clientX: 450, clientY: 50 })
+        fireEvent.pointerMove(handle, { clientX: 550, clientY: 50 })
+        fireEvent.pointerUp(handle, { clientX: 550, clientY: 50 })
+
+        const resizedA: CalendarTask = { ...taskA, endDate: '2026-12-05' }
+        rerender([resizedA, taskB])
+        expect(container.querySelector('[data-task-id="a"]')).toHaveAttribute('data-lane', '1')
+        expect(container.querySelector('[data-task-id="b"]')).toHaveAttribute('data-lane', '0')
+
+        // Когда: карточку B удаляют
+        rerender([resizedA])
+
+        // Тогда: оставшаяся A сдвигается на верхнюю дорожку, пустой дорожки нет
+        expect(container.querySelector('[data-task-id="a"]')).toHaveAttribute('data-lane', '0')
         rectSpy.mockRestore()
     })
 
