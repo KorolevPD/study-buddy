@@ -59,37 +59,79 @@ beforeEach(() => {
 })
 
 describe('Единая страница авторизации /', () => {
-    it('должен показывать брендинг Study-Buddy и маскот', async () => {
+    it('должен показывать логотип Study-Buddy и маскот', async () => {
         // Дано/Когда: гость открывает корневой маршрут
         render(await renderPage())
 
-        // Тогда: видны название проекта и маскот из публичной папки
-        expect(
-            screen.getByRole('heading', { name: 'Study-Buddy' })
-        ).toBeInTheDocument()
+        // Тогда: вместо текстового названия в заголовке показан логотип,
+        // а рядом остаётся маскот из публичной папки
+        const heading = screen.getByRole('heading', { name: 'Study-Buddy' })
+        const logo = screen.getByAltText('Study-Buddy')
+        expect(heading).toContainElement(logo)
+        expect(logo).toHaveAttribute('src', '/study-buddy-logo-2.png')
+        expect(heading.textContent).toBe('')
         expect(screen.getByAltText('Маскот Study-Buddy')).toHaveAttribute(
             'src',
             '/study-buddy-mascot.png'
         )
     })
 
-    it('должен показывать маскота без рамки, обводки и обрезки', async () => {
+    it('должен показывать логотип без искажения и обрезки', async () => {
         // Дано/Когда: гость открыл страницу авторизации
         render(await renderPage())
 
-        // Тогда: у изображения нет рамки и обрезки, используется object-contain,
-        // размер увеличен на 5–8 %, анимация и отключение при reduced-motion сохранены
+        // Тогда: логотип занимает доступную ширину, сохраняет пропорции
+        // и не обрезается
+        const logo = screen.getByAltText('Study-Buddy')
+        expect(logo).toHaveClass('h-auto', 'w-full', 'object-contain')
+        expect(logo).not.toHaveClass('object-cover')
+        expect(logo).not.toHaveClass('h-full')
+    })
+
+    it('должен немного увеличивать маскота без искажения пропорций', async () => {
+        // Дано/Когда: гость открыл страницу авторизации
+        render(await renderPage())
+
+        // Тогда: маскот увеличен относительно прежнего размера, использует
+        // object-contain и не растягивается по ширине/высоте
         const mascot = screen.getByAltText('Маскот Study-Buddy')
         expect(mascot).toHaveClass('object-contain')
         expect(mascot).not.toHaveClass('object-cover')
         expect(mascot).not.toHaveClass('border')
         expect(mascot).not.toHaveClass('ring-1')
         expect(mascot.className).not.toMatch(/\brounded-/)
-        expect(mascot).toHaveClass('size-43', 'sm:size-51')
+        expect(mascot).toHaveClass('w-48', 'sm:w-56', 'h-auto')
         expect(mascot).toHaveClass(
             'animate-auth-float',
             'motion-reduce:animate-none'
         )
+    })
+
+    it('должен растягивать левую композицию на высоту карточки на десктопе', async () => {
+        // Дано/Когда: гость открыл страницу авторизации на десктопе
+        const { container } = render(await renderPage())
+        const section = container.querySelector('section')
+
+        // Тогда: сетка выравнивает колонки по высоте, а секция распределяет
+        // маскота, логотип и описание от верхнего края до нижнего
+        expect(section?.parentElement).toHaveClass('lg:items-stretch')
+        expect(section).toHaveClass(
+            'lg:h-full',
+            'lg:justify-between',
+            'lg:items-start'
+        )
+    })
+
+    it('должен сохранять текст описания под логотипом', async () => {
+        // Дано/Когда: гость открыл страницу авторизации
+        render(await renderPage())
+
+        // Тогда: описание осталось дословно прежним
+        expect(
+            screen.getByText(
+                'Календарь заданий, общий прогресс и ИИ-помощник — учитесь вместе, не теряя мотивации.'
+            )
+        ).toBeInTheDocument()
     })
 
     it('должен сохранять пиксельные искры вокруг маскота', async () => {
