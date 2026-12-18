@@ -98,9 +98,9 @@ export default async function Page({ searchParams }: HomePageProps) {
                 <ThemeToggle />
             </div>
 
-            <div className="relative z-10 grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
-                <section className="flex animate-auth-card-in flex-col items-center text-center motion-reduce:animate-none lg:items-start lg:text-left">
-                    <div className="relative">
+            <div className="relative z-10 grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:items-stretch lg:gap-16">
+                <section className="flex animate-auth-card-in flex-col items-center text-center motion-reduce:animate-none lg:h-full lg:items-start lg:justify-between lg:gap-6 lg:text-left">
+                    <div className="relative shrink-0">
                         <div
                             aria-hidden="true"
                             className="absolute inset-0 -z-10 rounded-[2.5rem] bg-primary/20 blur-3xl"
@@ -118,17 +118,24 @@ export default async function Page({ searchParams }: HomePageProps) {
                         <Image
                             src="/study-buddy-mascot.png"
                             alt="Маскот Study-Buddy"
-                            width={320}
-                            height={320}
+                            width={1381}
+                            height={1139}
                             priority
-                            className="relative size-43 animate-auth-float object-contain motion-reduce:animate-none sm:size-51"
+                            className="relative h-auto w-48 animate-auth-float object-contain motion-reduce:animate-none sm:w-56"
                         />
                     </div>
 
-                    <h1 className="mt-8 font-heading text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-                        Study-Buddy
+                    <h1 className="mt-8 w-full max-w-[20rem] shrink-0 sm:max-w-[23rem] lg:mt-0 lg:max-w-[25rem]">
+                        <Image
+                            src="/study-buddy-logo-2.png"
+                            alt="Study-Buddy"
+                            width={2172}
+                            height={724}
+                            priority
+                            className="h-auto w-full object-contain"
+                        />
                     </h1>
-                    <p className="mt-3 max-w-md text-base text-muted-foreground">
+                    <p className="mt-3 max-w-md text-base text-muted-foreground lg:mt-0">
                         Календарь заданий, общий прогресс и ИИ-помощник — учитесь
                         вместе, не теряя мотивации.
                     </p>
