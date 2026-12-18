@@ -26,6 +26,8 @@ export interface TaskInfoProps {
     className?: string
     /** Открыть диалог закрытия задания с выбором получателей (Issue #81, #88). */
     onCloseTask?: () => void
+    /** Текст кнопки закрытия задания. По умолчанию «Закрыть задание». */
+    closeTaskLabel?: string
 }
 
 /**
@@ -44,6 +46,7 @@ export function TaskInfo({
     children,
     className,
     onCloseTask,
+    closeTaskLabel = 'Закрыть задание',
 }: TaskInfoProps) {
     // Групповое задание читают все студенты группы, но менять его могут
     // только автор, TEACHER и ADMIN (Issue #59).
@@ -99,7 +102,7 @@ export function TaskInfo({
 
             {task.canClose && onCloseTask ? (
                 <Button type="button" size="sm" onClick={onCloseTask}>
-                    Закрыть задание
+                    {closeTaskLabel}
                 </Button>
             ) : null}
 

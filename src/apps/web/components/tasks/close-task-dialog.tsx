@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
     CLOSE_TASK_NO_RECIPIENTS_ERROR,
     ROLE_LABELS,
@@ -18,11 +18,12 @@ import {
     DialogTitle,
 } from '@workspace/ui/components/dialog'
 
-import { closeTaskAction } from '@/actions/task'
+import { closeTaskAction, getPointRecipientsAction } from '@/actions/task'
 
 interface CloseTaskDialogProps {
     task: CalendarTask
-    recipients: readonly PointRecipient[]
+    /** Готовый список участников; если не передан — загружается по задаче. */
+    recipients?: readonly PointRecipient[]
     onClose: () => void
     onClosed: () => void
 }
@@ -38,11 +39,43 @@ export function CloseTaskDialog({
     onClose,
     onClosed,
 }: CloseTaskDialogProps) {
-    const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-        recipients.map((recipient) => recipient.id)
+    const [loadedRecipients, setLoadedRecipients] = useState<readonly PointRecipient[] | null>(
+        recipients ?? null
     )
+    const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+        (recipients ?? []).map((recipient) => recipient.id)
+    )
+    const [isLoadingRecipients, setIsLoadingRecipients] = useState(recipients === undefined)
+    const [loadError, setLoadError] = useState<string>()
     const [isClosing, setIsClosing] = useState(false)
     const [formError, setFormError] = useState<string>()
+
+    useEffect(() => {
+        if (recipients !== undefined) return
+
+        let cancelled = false
+        async function loadRecipients() {
+            setIsLoadingRecipients(true)
+            const result = await getPointRecipientsAction(task.id)
+            if (cancelled) return
+            setIsLoadingRecipients(false)
+
+            if (!result.ok) {
+                setLoadError(result.formError)
+                return
+            }
+
+            setLoadedRecipients(result.recipients)
+            setSelectedIds(result.recipients.map((recipient) => recipient.id))
+        }
+
+        void loadRecipients()
+        return () => {
+            cancelled = true
+        }
+    }, [recipients, task.id])
+
+    const recipientList = loadedRecipients ?? []
 
     function toggleRecipient(id: string) {
         setFormError(undefined)
@@ -89,7 +122,11 @@ export function CloseTaskDialog({
                     </DialogDescription>
                 </DialogHeader>
 
-                {recipients.length === 0 ? (
+                {isLoadingRecipients ? (
+                    <p className="text-sm text-muted-foreground" role="status">
+                        Загружаем участников…
+                    </p>
+                ) : recipientList.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                         В группе нет студентов и старосты.
                     </p>
@@ -99,7 +136,7 @@ export function CloseTaskDialog({
                         aria-label="Получатели поинтов"
                         className="flex max-h-72 flex-col gap-2 overflow-y-auto"
                     >
-                        {recipients.map((recipient) => (
+                        {recipientList.map((recipient) => (
                             <label
                                 key={recipient.id}
                                 htmlFor={`close-task-recipient-${recipient.id}`}
@@ -121,12 +158,12 @@ export function CloseTaskDialog({
                     </div>
                 )}
 
-                {formError ? (
+                {formError || loadError ? (
                     <Alert
                         variant="destructive"
                         className="border-destructive/30 bg-destructive/10"
                     >
-                        <AlertDescription>{formError}</AlertDescription>
+                        <AlertDescription>{formError ?? loadError}</AlertDescription>
                     </Alert>
                 ) : null}
 
@@ -141,7 +178,7 @@ export function CloseTaskDialog({
                     </Button>
                     <Button
                         type="button"
-                        disabled={isClosing}
+                        disabled={isClosing || isLoadingRecipients || Boolean(loadError)}
                         onClick={() => void handleConfirm()}
                     >
                         {isClosing ? 'Закрываем…' : 'Подтвердить закрытие'}

@@ -21,6 +21,7 @@ vi.mock('@/actions/task', () => ({
     estimateTaskPointsAction: estimateTaskPointsActionMock,
     deleteTaskAttachmentAction: deleteTaskAttachmentActionMock,
     recognizeTaskImageAction: recognizeTaskImageActionMock,
+    getPointRecipientsAction: vi.fn(),
 }))
 
 import { TaskForm } from './task-form'

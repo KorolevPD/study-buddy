@@ -29,6 +29,7 @@ vi.mock('@/actions/task', () => ({
     createTaskAction: vi.fn(),
     updateTaskAction: updateTaskActionMock,
     deleteTaskAction: deleteTaskActionMock,
+    getPointRecipientsAction: vi.fn(),
 }))
 
 import { UpcomingTasks } from './upcoming-tasks'

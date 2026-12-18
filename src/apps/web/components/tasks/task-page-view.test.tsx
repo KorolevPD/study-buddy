@@ -34,6 +34,7 @@ vi.mock('@/actions/task', () => ({
     updateTaskAction: vi.fn(),
     updateTaskPeriodAction: vi.fn(),
     getTasksAction: vi.fn(),
+    getPointRecipientsAction: vi.fn(),
 }))
 
 import { TaskPageView } from './task-page-view'

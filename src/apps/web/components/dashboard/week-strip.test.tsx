@@ -18,6 +18,7 @@ vi.mock('@/actions/task', () => ({
     recognizeTaskImageAction: vi.fn(),
     getTasksAction: vi.fn(),
     updateTaskPeriodAction: vi.fn(),
+    getPointRecipientsAction: vi.fn(),
 }))
 
 vi.mock('../calendar/task-modal', () => ({

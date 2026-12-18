@@ -15,6 +15,7 @@ import { cn } from '@workspace/ui/lib/utils'
 import { AIChatPanel } from '../ai/chat-panel'
 import { IconActionButton } from '../common/icon-action-button'
 import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
+import { CloseTaskDialog } from '../tasks/close-task-dialog'
 import { TaskInfo } from '../tasks/task-info'
 import { DeleteTaskDialog } from './task-delete-dialog'
 import { TaskForm } from './task-form'
@@ -59,6 +60,7 @@ export function TaskModal({
     const [task, setTask] = useState(initialTask)
     const [isEditing, setIsEditing] = useState(false)
     const [isDeleting, setIsDeleting] = useState(false)
+    const [isClosingTask, setIsClosingTask] = useState(false)
 
     function handleSaved(saved: CalendarTask) {
         setTask(saved)
@@ -151,6 +153,12 @@ export function TaskModal({
                                         }
                                         onEdit={() => setIsEditing(true)}
                                         onDelete={() => setIsDeleting(true)}
+                                        onCloseTask={
+                                            task.canClose
+                                                ? () => setIsClosingTask(true)
+                                                : undefined
+                                        }
+                                        closeTaskLabel="Закрыть задачу"
                                     />
                                 )}
                             </div>
@@ -176,6 +184,22 @@ export function TaskModal({
                     task={task}
                     onClose={() => setIsDeleting(false)}
                     onDeleted={handleDeleted}
+                />
+            ) : null}
+
+            {isClosingTask ? (
+                <CloseTaskDialog
+                    task={task}
+                    onClose={() => setIsClosingTask(false)}
+                    onClosed={() => {
+                        const closedTask: CalendarTask = {
+                            ...task,
+                            status: 'CLOSED',
+                            canClose: false,
+                        }
+                        setTask(closedTask)
+                        onSaved(closedTask)
+                    }}
                 />
             ) : null}
         </>

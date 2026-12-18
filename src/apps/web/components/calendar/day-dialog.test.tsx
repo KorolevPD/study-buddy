@@ -8,6 +8,7 @@ vi.mock('@/actions/task', () => ({
     getTasksAction: vi.fn(),
     updateTaskPeriodAction: vi.fn(),
     deleteTaskAction: vi.fn(),
+    getPointRecipientsAction: vi.fn(),
 }))
 
 import { DayDialog } from './day-dialog'
