@@ -1,5 +1,12 @@
-import { canCreateGroupTask, toLocalIsoDate, type CalendarTask } from '@workspace/lib'
+import {
+    canChooseTaskGroup,
+    canCreateGroupTask,
+    canManageTaskPoints,
+    toLocalIsoDate,
+    type CalendarTask,
+} from '@workspace/lib'
 import { requireUser } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
 import { listAllTasksForUser } from '@/lib/task-queries'
 import { DashboardAIChat } from '@/components/ai/dashboard-ai-chat'
 import { StatsCards } from '@/components/dashboard/stats-cards'
@@ -29,6 +36,13 @@ export default async function DashboardPage() {
     const upcomingTasks = getUpcomingTasks(tasks, todayIso)
     const weekDays = getWeekDayCounts(tasks, getCurrentWeekDays(todayIso))
 
+    const groups = canChooseTaskGroup(user.role)
+        ? await prisma.group.findMany({
+              select: { id: true, name: true },
+              orderBy: { name: 'asc' },
+          })
+        : []
+
     return (
         // Маркер расширенной области контента: layout разворачивает такую
         // страницу на всю ширину колонки контента (шапка остаётся `max-w-5xl`).
@@ -51,7 +65,15 @@ export default async function DashboardPage() {
                         canCreateGroup={canCreateGroupTask(user.role)}
                     />
 
-                    <WeekStrip days={weekDays} todayIso={todayIso} />
+                    <WeekStrip
+                        days={weekDays}
+                        tasks={tasks}
+                        todayIso={todayIso}
+                        canCreateGroup={canCreateGroupTask(user.role)}
+                        canChooseGroup={canChooseTaskGroup(user.role)}
+                        canManagePoints={canManageTaskPoints(user.role)}
+                        groups={groups}
+                    />
                 </div>
 
                 <DashboardAIChat />

@@ -2,19 +2,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import type { CalendarTask } from '@workspace/lib'
 
-const { requireUserMock, listAllTasksForUserMock, routerMock } = vi.hoisted(() => ({
-    requireUserMock: vi.fn(),
-    listAllTasksForUserMock: vi.fn(),
-    routerMock: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() },
-}))
+const { requireUserMock, listAllTasksForUserMock, routerMock, groupFindManyMock } =
+    vi.hoisted(() => ({
+        requireUserMock: vi.fn(),
+        listAllTasksForUserMock: vi.fn(),
+        routerMock: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() },
+        groupFindManyMock: vi.fn().mockResolvedValue([]),
+    }))
 
 vi.mock('@/lib/auth', () => ({ requireUser: requireUserMock }))
 vi.mock('@/lib/task-queries', () => ({ listAllTasksForUser: listAllTasksForUserMock }))
+vi.mock('@/lib/prisma', () => ({
+    prisma: { group: { findMany: groupFindManyMock } },
+}))
 vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
 vi.mock('@/actions/task', () => ({
     createTaskAction: vi.fn(),
     updateTaskAction: vi.fn(),
     deleteTaskAction: vi.fn(),
+    deleteTaskAttachmentAction: vi.fn(),
+    estimateTaskPointsAction: vi.fn(),
+    recognizeTaskImageAction: vi.fn(),
+    getTasksAction: vi.fn(),
+    updateTaskPeriodAction: vi.fn(),
 }))
 vi.mock('@/components/ai/dashboard-ai-chat', () => ({
     DashboardAIChat: () => <div data-testid="dashboard-ai-chat">ИИ-помощник</div>,
