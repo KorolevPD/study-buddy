@@ -283,6 +283,7 @@ function TaskSegment({
     }
 
     const span = Math.max(1, segment.endCol - segment.startCol + 1)
+    const isSplit = segment.gapBefore || segment.gapAfter
 
     return (
         <div
@@ -290,6 +291,7 @@ function TaskSegment({
             data-lane={segment.lane}
             data-segment-start={segment.startCol}
             data-segment-end={segment.endCol}
+            data-split={isSplit ? 'true' : undefined}
             data-priority={priority}
             data-color={color}
             className={cn(
@@ -312,11 +314,14 @@ function TaskSegment({
                     baseTask.groupId ? 'Открыть групповое задание' : 'Открыть задачу'
                 } «${baseTask.title}»`}
                 onClick={handleOpen}
-                onPointerDown={beginDrag('move')}
-                onPointerMove={handlePointerMove}
-                onPointerUp={finishDrag}
-                onPointerCancel={resetDrag}
-                className="absolute inset-0 cursor-grab rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing"
+                onPointerDown={isSplit ? undefined : beginDrag('move')}
+                onPointerMove={isSplit ? undefined : handlePointerMove}
+                onPointerUp={isSplit ? undefined : finishDrag}
+                onPointerCancel={isSplit ? undefined : resetDrag}
+                className={cn(
+                    'absolute inset-0 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    isSplit ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+                )}
             />
             <span className="pointer-events-none relative z-10 flex min-w-0 items-center gap-1">
                 {baseTask.groupId ? (
@@ -343,29 +348,35 @@ function TaskSegment({
             </span>
 
             {/*
-             * Края рендерим всегда, даже если отрезок продолжается на соседней
-             * неделе: элемент не должен размонтироваться во время растягивания,
-             * иначе потеряется pointer capture и жест оборвётся.
+             * Края рендерим всегда у обычных отрезков, даже если отрезок
+             * продолжается на соседней неделе: элемент не должен размонтироваться
+             * во время растягивания, иначе потеряется pointer capture.
+             * У разрезанных ячейкой-счётчиком отрезков менять длину и двигать
+             * их нельзя, чтобы не соединить разрыв.
              */}
-            <span
-                role="button"
-                aria-label={`Изменить дату начала задачи «${baseTask.title}»`}
-                onPointerDown={beginDrag('start')}
-                onPointerMove={handlePointerMove}
-                onPointerUp={finishDrag}
-                onPointerCancel={resetDrag}
-                className="absolute top-0 left-0 z-20 h-full w-2 cursor-ew-resize rounded-l-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
-            />
+            {!isSplit ? (
+                <>
+                    <span
+                        role="button"
+                        aria-label={`Изменить дату начала задачи «${baseTask.title}»`}
+                        onPointerDown={beginDrag('start')}
+                        onPointerMove={handlePointerMove}
+                        onPointerUp={finishDrag}
+                        onPointerCancel={resetDrag}
+                        className="absolute top-0 left-0 z-20 h-full w-2 cursor-ew-resize rounded-l-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
+                    />
 
-            <span
-                role="button"
-                aria-label={`Изменить дату окончания задачи «${baseTask.title}»`}
-                onPointerDown={beginDrag('end')}
-                onPointerMove={handlePointerMove}
-                onPointerUp={finishDrag}
-                onPointerCancel={resetDrag}
-                className="absolute top-0 right-0 z-20 h-full w-2 cursor-ew-resize rounded-r-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
-            />
+                    <span
+                        role="button"
+                        aria-label={`Изменить дату окончания задачи «${baseTask.title}»`}
+                        onPointerDown={beginDrag('end')}
+                        onPointerMove={handlePointerMove}
+                        onPointerUp={finishDrag}
+                        onPointerCancel={resetDrag}
+                        className="absolute top-0 right-0 z-20 h-full w-2 cursor-ew-resize rounded-r-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
+                    />
+                </>
+            ) : null}
         </div>
     )
 }
@@ -591,7 +602,7 @@ export function CalendarGrid({
                                 )
                                 return (
                                     <TaskSegment
-                                        key={`${segment.task.id}-${week[0]}`}
+                                        key={`${segment.task.id}-${week[0]}-${segment.startCol}-${segment.endCol}`}
                                         segment={segment}
                                         baseTask={baseTask}
                                         anchorIso={week[segment.startCol] ?? baseTask.startDate}

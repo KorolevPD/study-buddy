@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { CalendarTask } from '@workspace/lib'
 import { CalendarGrid } from './calendar-grid'
 import {
@@ -557,9 +557,49 @@ describe('Десктопный масштаб календаря', () => {
         expect(segments[0]).toHaveAttribute('data-segment-end', '3')
         expect(segments[1]).toHaveAttribute('data-segment-start', '5')
         expect(segments[1]).toHaveAttribute('data-segment-end', '6')
+        expect(segments.every((segment) => segment.getAttribute('data-split') === 'true')).toBe(
+            true
+        )
+
+        // Тогда: у разрезанных отрезков нельзя менять длину
+        for (const segment of segments) {
+            expect(
+                within(segment).queryByRole('button', { name: /Изменить дату/ })
+            ).not.toBeInTheDocument()
+        }
 
         // Тогда: название снова видно со следующей ячейки (5 декабря)
         expect(screen.getAllByTitle('Диапазон')).toHaveLength(2)
+    })
+
+    it('не должен двигать разрезанный отрезок и соединять разрыв', () => {
+        // Дано: задача-диапазон разрезана днём-счётчиком 4 декабря
+        const dayTasks = Array.from({ length: 4 }, (_, index) =>
+            dayTask(`many-${index}`, `Задача ${index}`, '2026-12-04')
+        )
+        const crossing: CalendarTask = {
+            id: 'crossing',
+            title: 'Диапазон',
+            description: null,
+            startDate: '2026-12-02',
+            endDate: '2026-12-06',
+        }
+        const onMoveTask = vi.fn()
+        const { container, onTaskClick } = renderGrid([...dayTasks, crossing], { onMoveTask })
+
+        // Когда: пользователь пытается перетащить отрезок до переполненной ячейки
+        const before = container.querySelector(
+            '[data-task-id="crossing"][data-segment-end="3"]'
+        ) as HTMLElement
+        const openButton = within(before).getByRole('button', {
+            name: 'Открыть задачу «Диапазон»',
+        })
+        fireEvent.pointerDown(openButton, { button: 0, clientX: 100 })
+        fireEvent.pointerUp(openButton, { clientX: 300 })
+
+        // Тогда: сдвиг не запускается, разрыв не соединяется
+        expect(onMoveTask).not.toHaveBeenCalled()
+        expect(onTaskClick).not.toHaveBeenCalled()
     })
 
     it('должен делать отрезок задачи высотой 28px со шрифтом названия 14px', () => {
