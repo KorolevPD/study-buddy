@@ -1,0 +1,14 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000 {
+		flush_interval -1
+	}
+}
+
+{$WWW_DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
