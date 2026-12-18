@@ -353,8 +353,14 @@ function TaskSegment({
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
-                className="absolute top-0 left-0 z-20 h-full w-2 cursor-ew-resize rounded-l-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
-            />
+                className="group/edge absolute top-0 left-0 z-20 h-full w-[25px] cursor-ew-resize"
+            >
+                <span
+                    aria-hidden="true"
+                    data-resize-indicator
+                    className="pointer-events-none absolute inset-y-0 left-0 w-2 rounded-l-md bg-foreground/20 opacity-0 transition-opacity group-hover/edge:opacity-100"
+                />
+            </span>
 
             <span
                 role="button"
@@ -363,8 +369,14 @@ function TaskSegment({
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
-                className="absolute top-0 right-0 z-20 h-full w-2 cursor-ew-resize rounded-r-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
-            />
+                className="group/edge absolute top-0 right-0 z-20 h-full w-[25px] cursor-ew-resize"
+            >
+                <span
+                    aria-hidden="true"
+                    data-resize-indicator
+                    className="pointer-events-none absolute inset-y-0 right-0 w-2 rounded-r-md bg-foreground/20 opacity-0 transition-opacity group-hover/edge:opacity-100"
+                />
+            </span>
         </div>
     )
 }

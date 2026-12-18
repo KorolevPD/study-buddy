@@ -568,19 +568,23 @@ describe('Десктопный масштаб календаря', () => {
         expect(segment).toHaveClass('text-sm')
     })
 
-    it('должен делать зоны растягивания краёв шириной не менее 8px', () => {
+    it('должен делать зоны растягивания краёв шириной 25px с индикатором 8px', () => {
         // Дано/Когда: отрисован отрезок задачи
         renderGrid([SINGLE_TASK])
 
-        // Тогда: левый и правый край имеют зону захвата 8px (w-2), а не 6px
+        // Тогда: левый и правый край имеют зону захвата 25px
         const start = screen.getByRole('button', {
             name: 'Изменить дату начала задачи «Одна задача»',
         })
         const end = screen.getByRole('button', {
             name: 'Изменить дату окончания задачи «Одна задача»',
         })
-        expect(start).toHaveClass('w-2')
-        expect(end).toHaveClass('w-2')
+        expect(start).toHaveClass('w-[25px]')
+        expect(end).toHaveClass('w-[25px]')
+
+        // Тогда: визуальный индикатор края остаётся узким (8px)
+        expect(start.querySelector('[data-resize-indicator]')).toHaveClass('w-2')
+        expect(end.querySelector('[data-resize-indicator]')).toHaveClass('w-2')
     })
 
     it('должен увеличивать шрифт чисел дней и заголовков дней недели до 14px', () => {
