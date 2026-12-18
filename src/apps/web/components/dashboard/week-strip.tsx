@@ -5,9 +5,11 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { formatDateLabel, getDayOfMonth, WEEKDAY_LABELS, type CalendarTask } from '@workspace/lib'
 import { cn } from '@workspace/ui/lib/utils'
+import { useIsDesktop } from '@/lib/use-media-query'
 import { DayDialog } from '../calendar/day-dialog'
 import { formatTaskCount, getTasksForDay } from '../calendar/calendar-layout'
 import { TaskModal } from '../calendar/task-modal'
+import { DayTasksPanel } from './day-tasks-panel'
 import type { WeekDayCount } from './dashboard-stats'
 
 interface WeekStripProps {
@@ -30,9 +32,10 @@ interface WeekStripProps {
  * Компактная полоса из семи дней текущей недели (Пн–Вс).
  *
  * Сегодняшний день постоянно выделен лаймовым акцентом (`--primary`).
- * Все дни интерактивны: клик открывает существующее модальное окно выбранного
- * дня со списком задач. В пустом дне по центру ячейки выводится
- * «+Добавить задачу».
+ * Все дни интерактивны: на десктопе клик выбирает день и показывает список
+ * задач под полосой недели, на мобильном открывает модальное окно выбранного
+ * дня. В пустом дне по центру ячейки выводится «+Добавить задачу» (на
+ * мобильном — «+»).
  */
 export function WeekStrip({
     days,
@@ -44,7 +47,9 @@ export function WeekStrip({
     groups = [],
 }: WeekStripProps) {
     const router = useRouter()
+    const isDesktop = useIsDesktop()
     const [currentTasks, setCurrentTasks] = useState<CalendarTask[]>(() => [...tasks])
+    const [selectedDate, setSelectedDate] = useState<string | null>(null)
     const [dayDialogDate, setDayDialogDate] = useState<string | null>(null)
     const [taskModal, setTaskModal] = useState<CalendarTask | null>(null)
 
@@ -66,8 +71,17 @@ export function WeekStrip({
         router.refresh()
     }
 
+    function handleDayClick(iso: string) {
+        setSelectedDate(iso)
+        if (!isDesktop) setDayDialogDate(iso)
+    }
+
     return (
-        <section className="flex flex-col gap-3" aria-labelledby="week-strip-heading">
+        <section
+            className="flex flex-col gap-3"
+            aria-labelledby="week-strip-heading"
+            data-week-strip-mode={isDesktop ? 'desktop' : 'mobile'}
+        >
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2
                     id="week-strip-heading"
@@ -108,7 +122,7 @@ export function WeekStrip({
                                     ? `Задачи на ${formatDateLabel(iso)}, ${formatTaskCount(count)}`
                                     : `Добавить задачу на ${formatDateLabel(iso)}`
                             }
-                            onClick={() => setDayDialogDate(iso)}
+                            onClick={() => handleDayClick(iso)}
                             className={cellClassName}
                         >
                             <span className="text-xs font-medium">
@@ -146,7 +160,22 @@ export function WeekStrip({
                 })}
             </div>
 
-            {dayDialogDate ? (
+            {isDesktop && selectedDate ? (
+                <DayTasksPanel
+                    key={selectedDate}
+                    dateIso={selectedDate}
+                    tasks={getTasksForDay(currentTasks, selectedDate, todayIso)}
+                    todayIso={todayIso}
+                    canCreateGroup={canCreateGroup}
+                    canChooseGroup={canChooseGroup}
+                    canManagePoints={canManagePoints}
+                    groups={groups}
+                    onSaved={applyTask}
+                    onTaskOpen={(task) => setTaskModal(task)}
+                />
+            ) : null}
+
+            {!isDesktop && dayDialogDate ? (
                 <DayDialog
                     key={dayDialogDate}
                     dateIso={dayDialogDate}

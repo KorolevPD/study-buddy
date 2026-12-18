@@ -64,12 +64,30 @@ beforeEach(() => {
     })
 })
 
+/** Подменяет media query, чтобы проверить мобильное поведение. */
+function stubViewport(isDesktop: boolean) {
+    vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockImplementation((query: string) => ({
+            matches: isDesktop,
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        }))
+    )
+}
+
 afterEach(() => {
+    vi.unstubAllGlobals()
     vi.clearAllMocks()
 })
 
 describe('Полоса недели: интерактивность дней', () => {
-    it('должен открывать окно дня со списком задач по клику на день с задачами', () => {
+    it('должен показывать список задач под полосой недели по клику на день с задачами на десктопе', () => {
         // Дано: на 9 декабря две задачи
         render(<WeekStrip days={DAYS} tasks={TASKS} todayIso={TODAY} />)
 
@@ -78,10 +96,14 @@ describe('Полоса недели: интерактивность дней', (
             screen.getByRole('button', { name: 'Задачи на 9 декабря 2026, 2 задачи' })
         )
 
-        // Тогда: открылось окно дня с заголовком даты и списком задач
-        expect(screen.getByRole('heading', { name: '9 декабря 2026' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Контрольная работа' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Эссе' })).toBeInTheDocument()
+        // Тогда: под полосой недели появился блок дня с задачами, без модального окна
+        expect(document.querySelector('[data-day-dialog]')).toBeNull()
+        const panel = document.querySelector<HTMLElement>('[data-day-tasks-panel]')
+        expect(panel).not.toBeNull()
+        const scope = within(panel as HTMLElement)
+        expect(scope.getByRole('heading', { name: '9 декабря 2026' })).toBeInTheDocument()
+        expect(scope.getByRole('button', { name: 'Контрольная работа' })).toBeInTheDocument()
+        expect(scope.getByRole('button', { name: 'Эссе' })).toBeInTheDocument()
     })
 
     it('должен показывать «+Добавить задачу» по центру пустой ячейки на десктопе и «+» на мобильном', () => {
@@ -105,7 +127,7 @@ describe('Полоса недели: интерактивность дней', (
         expect(fullLabel).toHaveClass('sm:inline')
     })
 
-    it('должен открывать окно дня по клику на пустую ячейку', () => {
+    it('должен показывать блок пустого дня под полосой недели по клику на пустую ячейку', () => {
         // Дано: 7 декабря задач нет
         render(<WeekStrip days={DAYS} tasks={TASKS} todayIso={TODAY} />)
 
@@ -114,10 +136,34 @@ describe('Полоса недели: интерактивность дней', (
             screen.getByRole('button', { name: 'Добавить задачу на 7 декабря 2026' })
         )
 
-        // Тогда: открылось окно дня с пустым списком и кнопкой добавления
-        expect(screen.getByRole('heading', { name: '7 декабря 2026' })).toBeInTheDocument()
-        expect(screen.getByText('На этот день задач пока нет')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Добавить задачу' })).toBeInTheDocument()
+        // Тогда: под полосой недели появился блок с пустым списком и кнопкой добавления
+        const panel = document.querySelector<HTMLElement>('[data-day-tasks-panel]')
+        expect(panel).not.toBeNull()
+        const scope = within(panel as HTMLElement)
+        expect(scope.getByRole('heading', { name: '7 декабря 2026' })).toBeInTheDocument()
+        expect(scope.getByText('На этот день задач пока нет')).toBeInTheDocument()
+        expect(scope.getByRole('button', { name: 'Добавить задачу' })).toBeInTheDocument()
+    })
+
+    it('должен открывать модальное окно дня на мобильном вместо блока под полосой', async () => {
+        // Дано: мобильный экран
+        stubViewport(false)
+        render(<WeekStrip days={DAYS} tasks={TASKS} todayIso={TODAY} />)
+        await waitFor(() =>
+            expect(document.querySelector('[data-week-strip-mode]')).toHaveAttribute(
+                'data-week-strip-mode',
+                'mobile'
+            )
+        )
+
+        // Когда: пользователь нажимает на ячейку 9 декабря
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Задачи на 9 декабря 2026, 2 задачи' })
+        )
+
+        // Тогда: открылось модальное окно дня, а встроенного блока под полосой нет
+        expect(document.querySelector('[data-day-dialog]')).not.toBeNull()
+        expect(document.querySelector('[data-day-tasks-panel]')).toBeNull()
     })
 
     it('не должен вести в календарь при клике на ячейку дня', () => {
@@ -177,8 +223,8 @@ describe('Полоса недели: интерактивность дней', (
         expect(within(todayCell).getByText('+Добавить задачу')).toBeInTheDocument()
     })
 
-    it('должен открывать модальное окно задачи по клику на задачу в окне дня', () => {
-        // Дано: открыто окно дня 9 декабря
+    it('должен открывать описание задачи по клику на задачу в блоке дня', () => {
+        // Дано: выбран день 9 декабря, под полосой показан список задач
         render(<WeekStrip days={DAYS} tasks={TASKS} todayIso={TODAY} />)
         fireEvent.click(
             screen.getByRole('button', { name: 'Задачи на 9 декабря 2026, 2 задачи' })
@@ -187,12 +233,12 @@ describe('Полоса недели: интерактивность дней', (
         // Когда: пользователь нажимает на задачу «Эссе»
         fireEvent.click(screen.getByRole('button', { name: 'Эссе' }))
 
-        // Тогда: открывается окно задачи для выбранной задачи
+        // Тогда: открывается окно описания задачи для выбранной задачи
         expect(screen.getByTestId('task-modal')).toHaveTextContent('Эссе')
     })
 
-    it('должен обновлять счётчик задач в ячейке после создания задачи через окно дня', async () => {
-        // Дано: 7 декабря пуст, открыто окно дня
+    it('должен обновлять счётчик задач в ячейке после создания задачи через блок дня', async () => {
+        // Дано: 7 декабря пуст, выбран блок дня
         render(<WeekStrip days={DAYS} tasks={TASKS} todayIso={TODAY} />)
         fireEvent.click(
             screen.getByRole('button', { name: 'Добавить задачу на 7 декабря 2026' })
