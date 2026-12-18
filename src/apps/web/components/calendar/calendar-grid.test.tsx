@@ -513,23 +513,31 @@ describe('Десктопный масштаб календаря', () => {
         expect(rowHeightVar(row)).toBe('max(128px, calc((75svh - 36px) / 6))')
     })
 
-    it('должен при 4+ задачах показывать число вместо расписания и не растягивать строку', () => {
-        // Дано: шесть задач на один и тот же день одной недели
-        const tasks = Array.from({ length: 6 }, (_, index) =>
-            dayTask(`stack-${index}`, `Задача ${index}`, '2026-12-04')
+    it('должен при 4+ задачах показывать три самых коротких и +N вместо расписания', () => {
+        // Дано: пять задач на один день с названиями разной длины
+        const titles = ['Очень длинная', 'Средняя', 'Короткая', 'Мини', 'Ещё']
+        const tasks = titles.map((title, index) =>
+            dayTask(`stack-${index}`, title, '2026-12-04')
         )
         const { container } = renderGrid(tasks)
 
-        // Когда: читается высота первой недели и содержимое ячейки
+        // Когда: читается высота первой недели и превью ячейки
         const row = container.querySelector<HTMLElement>('[data-week-row]') as HTMLElement
-        const day = container.querySelector<HTMLElement>('[data-day="2026-12-04"]') as HTMLElement
+        const preview = container.querySelector<HTMLElement>(
+            '[data-day="2026-12-04"] [data-day-task-preview]'
+        ) as HTMLElement
 
-        // Тогда: строка не растягивается под шесть дорожек, отрезков задач в ней нет
+        // Тогда: строка не растягивается, отрезков задач в ней нет
         expect(minRowHeight(row)).toBe(128)
         expect(row.querySelectorAll('[data-task-id]')).toHaveLength(0)
 
-        // Тогда: в ячейке показано число задач вместо расписания
-        expect(day.querySelector('[data-day-task-count]')).toHaveTextContent('6')
+        // Тогда: в ячейке три самых коротких названия и +2 снизу
+        expect(
+            within(preview)
+                .getAllByRole('button')
+                .map((button) => button.textContent)
+        ).toEqual(['Ещё', 'Мини', 'Средняя'])
+        expect(preview.querySelector('[data-day-task-more]')).toHaveTextContent('+2')
     })
 
     it('должен скрывать пересекающую день 4+ задач задачу и показывать её со следующей ячейки', () => {
@@ -557,49 +565,9 @@ describe('Десктопный масштаб календаря', () => {
         expect(segments[0]).toHaveAttribute('data-segment-end', '3')
         expect(segments[1]).toHaveAttribute('data-segment-start', '5')
         expect(segments[1]).toHaveAttribute('data-segment-end', '6')
-        expect(segments.every((segment) => segment.getAttribute('data-split') === 'true')).toBe(
-            true
-        )
-
-        // Тогда: у разрезанных отрезков нельзя менять длину
-        for (const segment of segments) {
-            expect(
-                within(segment).queryByRole('button', { name: /Изменить дату/ })
-            ).not.toBeInTheDocument()
-        }
 
         // Тогда: название снова видно со следующей ячейки (5 декабря)
         expect(screen.getAllByTitle('Диапазон')).toHaveLength(2)
-    })
-
-    it('не должен двигать разрезанный отрезок и соединять разрыв', () => {
-        // Дано: задача-диапазон разрезана днём-счётчиком 4 декабря
-        const dayTasks = Array.from({ length: 4 }, (_, index) =>
-            dayTask(`many-${index}`, `Задача ${index}`, '2026-12-04')
-        )
-        const crossing: CalendarTask = {
-            id: 'crossing',
-            title: 'Диапазон',
-            description: null,
-            startDate: '2026-12-02',
-            endDate: '2026-12-06',
-        }
-        const onMoveTask = vi.fn()
-        const { container, onTaskClick } = renderGrid([...dayTasks, crossing], { onMoveTask })
-
-        // Когда: пользователь пытается перетащить отрезок до переполненной ячейки
-        const before = container.querySelector(
-            '[data-task-id="crossing"][data-segment-end="3"]'
-        ) as HTMLElement
-        const openButton = within(before).getByRole('button', {
-            name: 'Открыть задачу «Диапазон»',
-        })
-        fireEvent.pointerDown(openButton, { button: 0, clientX: 100 })
-        fireEvent.pointerUp(openButton, { clientX: 300 })
-
-        // Тогда: сдвиг не запускается, разрыв не соединяется
-        expect(onMoveTask).not.toHaveBeenCalled()
-        expect(onTaskClick).not.toHaveBeenCalled()
     })
 
     it('должен делать отрезок задачи высотой 28px со шрифтом названия 14px', () => {

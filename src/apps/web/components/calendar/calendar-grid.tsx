@@ -18,6 +18,7 @@ import { Card } from '@workspace/ui/components/card'
 import { cn } from '@workspace/ui/lib/utils'
 import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
 import {
+    compareTasksByPriority,
     getTasksForDay,
     layoutWeek,
     MAX_VISIBLE_DAY_TASKS,
@@ -114,6 +115,23 @@ interface TaskSegmentProps {
 
 function clamp(value: number, min: number, max: number): number {
     return Math.min(Math.max(value, min), max)
+}
+
+/**
+ * Задачи для компактного превью переполненного дня: сначала самые короткие
+ * названия, при равной длине — обычный порядок по приоритету.
+ */
+function getDayPreviewTasks(
+    tasks: readonly CalendarTask[],
+    todayIso: string
+): CalendarTask[] {
+    return [...tasks]
+        .sort(
+            (a, b) =>
+                a.title.length - b.title.length ||
+                compareTasksByPriority(a, b, todayIso)
+        )
+        .slice(0, MAX_VISIBLE_DAY_TASKS)
 }
 
 /**
@@ -247,7 +265,12 @@ function TaskSegment({
         const moved =
             Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > DRAG_THRESHOLD
         const targetDay = getDayUnderPointer(drag.rowEl, event.clientX, event.clientY)
+        const target = event.currentTarget
         resetDrag()
+        // Явно отпускаем захват, чтобы следующий жест снова начинался с этой карточки.
+        if (target.hasPointerCapture?.(event.pointerId)) {
+            target.releasePointerCapture(event.pointerId)
+        }
 
         // Любое перетаскивание (даже без смены даты) не должно открывать карточку.
         if (moved) suppressClickRef.current = true
@@ -283,7 +306,6 @@ function TaskSegment({
     }
 
     const span = Math.max(1, segment.endCol - segment.startCol + 1)
-    const isSplit = segment.gapBefore || segment.gapAfter
 
     return (
         <div
@@ -291,7 +313,6 @@ function TaskSegment({
             data-lane={segment.lane}
             data-segment-start={segment.startCol}
             data-segment-end={segment.endCol}
-            data-split={isSplit ? 'true' : undefined}
             data-priority={priority}
             data-color={color}
             className={cn(
@@ -314,14 +335,11 @@ function TaskSegment({
                     baseTask.groupId ? 'Открыть групповое задание' : 'Открыть задачу'
                 } «${baseTask.title}»`}
                 onClick={handleOpen}
-                onPointerDown={isSplit ? undefined : beginDrag('move')}
-                onPointerMove={isSplit ? undefined : handlePointerMove}
-                onPointerUp={isSplit ? undefined : finishDrag}
-                onPointerCancel={isSplit ? undefined : resetDrag}
-                className={cn(
-                    'absolute inset-0 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                    isSplit ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
-                )}
+                onPointerDown={beginDrag('move')}
+                onPointerMove={handlePointerMove}
+                onPointerUp={finishDrag}
+                onPointerCancel={resetDrag}
+                className="absolute inset-0 cursor-grab touch-none rounded-md select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing"
             />
             <span className="pointer-events-none relative z-10 flex min-w-0 items-center gap-1">
                 {baseTask.groupId ? (
@@ -348,35 +366,29 @@ function TaskSegment({
             </span>
 
             {/*
-             * Края рендерим всегда у обычных отрезков, даже если отрезок
-             * продолжается на соседней неделе: элемент не должен размонтироваться
-             * во время растягивания, иначе потеряется pointer capture.
-             * У разрезанных ячейкой-счётчиком отрезков менять длину и двигать
-             * их нельзя, чтобы не соединить разрыв.
+             * Края рендерим всегда, даже если отрезок продолжается на соседней
+             * неделе: элемент не должен размонтироваться во время растягивания,
+             * иначе потеряется pointer capture и жест оборвётся.
              */}
-            {!isSplit ? (
-                <>
-                    <span
-                        role="button"
-                        aria-label={`Изменить дату начала задачи «${baseTask.title}»`}
-                        onPointerDown={beginDrag('start')}
-                        onPointerMove={handlePointerMove}
-                        onPointerUp={finishDrag}
-                        onPointerCancel={resetDrag}
-                        className="absolute top-0 left-0 z-20 h-full w-2 cursor-ew-resize rounded-l-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
-                    />
+            <span
+                role="button"
+                aria-label={`Изменить дату начала задачи «${baseTask.title}»`}
+                onPointerDown={beginDrag('start')}
+                onPointerMove={handlePointerMove}
+                onPointerUp={finishDrag}
+                onPointerCancel={resetDrag}
+                className="absolute top-0 left-0 z-20 h-full w-2 cursor-ew-resize rounded-l-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
+            />
 
-                    <span
-                        role="button"
-                        aria-label={`Изменить дату окончания задачи «${baseTask.title}»`}
-                        onPointerDown={beginDrag('end')}
-                        onPointerMove={handlePointerMove}
-                        onPointerUp={finishDrag}
-                        onPointerCancel={resetDrag}
-                        className="absolute top-0 right-0 z-20 h-full w-2 cursor-ew-resize rounded-r-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
-                    />
-                </>
-            ) : null}
+            <span
+                role="button"
+                aria-label={`Изменить дату окончания задачи «${baseTask.title}»`}
+                onPointerDown={beginDrag('end')}
+                onPointerMove={handlePointerMove}
+                onPointerUp={finishDrag}
+                onPointerCancel={resetDrag}
+                className="absolute top-0 right-0 z-20 h-full w-2 cursor-ew-resize rounded-r-md bg-foreground/20 opacity-0 transition-opacity hover:opacity-100"
+            />
         </div>
     )
 }
@@ -484,6 +496,10 @@ export function CalendarGrid({
                                 const selected = iso === selectedDate
                                 const dayTasks = dayTasksByIso.get(iso) ?? []
                                 const overflow = overflowDays.has(iso)
+                                const previewTasks = overflow
+                                    ? getDayPreviewTasks(dayTasks, todayIso)
+                                    : []
+                                const hiddenTaskCount = dayTasks.length - previewTasks.length
 
                                 return (
                                     <div
@@ -571,18 +587,35 @@ export function CalendarGrid({
                                             )}
                                         </div>
 
-                                        {/* Десктоп: при 4+ задачах вместо расписания — их число. */}
+                                        {/* Десктоп: при 4+ задачах — три самых коротких и +N снизу. */}
                                         {overflow ? (
                                             <div
-                                                data-day-task-count
-                                                className="hidden flex-1 items-center justify-center md:flex"
+                                                data-day-task-preview
+                                                className="hidden min-h-0 flex-1 flex-col gap-0.5 overflow-hidden md:flex"
                                             >
-                                                <span
-                                                    aria-label={`${dayTasks.length} задач`}
-                                                    className="flex min-w-8 items-center justify-center rounded-lg bg-muted px-2 py-1 text-sm font-semibold text-foreground"
-                                                >
-                                                    {dayTasks.length}
-                                                </span>
+                                                {previewTasks.map((task) => (
+                                                    <button
+                                                        key={task.id}
+                                                        type="button"
+                                                        title={task.title}
+                                                        aria-label={`Открыть задачу «${task.title}»`}
+                                                        onClick={(event) => {
+                                                            event.stopPropagation()
+                                                            onTaskClick(task, iso)
+                                                        }}
+                                                        className="truncate rounded px-1 text-left text-xs leading-4 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                                    >
+                                                        {task.title}
+                                                    </button>
+                                                ))}
+                                                {hiddenTaskCount > 0 ? (
+                                                    <span
+                                                        data-day-task-more
+                                                        className="mt-auto shrink-0 px-1 text-xs font-medium text-muted-foreground"
+                                                    >
+                                                        +{hiddenTaskCount}
+                                                    </span>
+                                                ) : null}
                                             </div>
                                         ) : null}
                                     </div>

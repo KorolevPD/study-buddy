@@ -68,10 +68,6 @@ export interface WeekSegment {
     continuesBefore: boolean
     /** Задача заканчивается позже этой недели — правый край не скругляем. */
     continuesAfter: boolean
-    /** Отрезок начинается после скрытого дня-счётчика — есть разрыв слева. */
-    gapBefore: boolean
-    /** Отрезок заканчивается перед скрытым днём-счётчиком — есть разрыв справа. */
-    gapAfter: boolean
     /** Вертикальная полоса, чтобы отрезки не перекрывались. */
     lane: number
 }
@@ -156,19 +152,13 @@ export function layoutWeek(
                 runs.push({ startCol: runStart, endCol: fullEndCol })
             }
 
-            return runs.map((run) => {
-                const gapBefore = run.startCol > fullStartCol
-                const gapAfter = run.endCol < fullEndCol
-                return {
-                    task,
-                    startCol: run.startCol,
-                    endCol: run.endCol,
-                    continuesBefore: task.startDate < weekStart || gapBefore,
-                    continuesAfter: task.endDate > weekEnd || gapAfter,
-                    gapBefore,
-                    gapAfter,
-                }
-            })
+            return runs.map((run) => ({
+                task,
+                startCol: run.startCol,
+                endCol: run.endCol,
+                continuesBefore: task.startDate < weekStart || run.startCol > fullStartCol,
+                continuesAfter: task.endDate > weekEnd || run.endCol < fullEndCol,
+            }))
         })
 
     const laneEnds: number[] = []
