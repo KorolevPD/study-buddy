@@ -5,6 +5,9 @@ interface ResetPasswordPageProps {
     searchParams: Promise<{ token?: string }>
 }
 
+/** Заголовок вкладки: «Новый пароль». */
+export const metadata = { title: 'Новый пароль' }
+
 export default async function ResetPasswordPage({ searchParams }: ResetPasswordPageProps) {
     const { token } = await searchParams
 

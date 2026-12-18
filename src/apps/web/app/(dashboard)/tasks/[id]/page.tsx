@@ -16,6 +16,9 @@ interface TaskPageProps {
     params: Promise<{ id: string }>
 }
 
+/** Заголовок вкладки: «Задание» (без названия задачи — требование Issue #98). */
+export const metadata = { title: 'Задание' }
+
 /**
  * Полноценная страница задания.
  *

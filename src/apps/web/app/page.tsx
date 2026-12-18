@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { resolveRedirectPath } from '@workspace/lib'
 import { Card, CardContent } from '@workspace/ui/components/card'
@@ -13,6 +14,23 @@ import { AuthTabs, type AuthMode } from './auth-tabs'
 
 interface HomePageProps {
     searchParams: Promise<{ next?: string; reset?: string; mode?: string }>
+}
+
+/**
+ * Заголовок вкладки главной страницы (Issue #98).
+ *
+ * `/` — ровно «Study-Buddy» (без суффикса). Алиасы `/login` и `/register`
+ * перенаправляют сюда с `mode=login` / `mode=register`, чтобы вкладка
+ * показывала «Вход | Study-Buddy» и «Регистрация | Study-Buddy».
+ *
+ * Страница находится в одном сегменте с корневым layout, поэтому
+ * `title.template` к ней не применяется — полный заголовок задаём здесь.
+ */
+export async function generateMetadata({ searchParams }: HomePageProps): Promise<Metadata> {
+    const params = await searchParams
+    if (params.mode === 'register') return { title: 'Регистрация | Study-Buddy' }
+    if (params.mode === 'login') return { title: 'Вход | Study-Buddy' }
+    return { title: 'Study-Buddy' }
 }
 
 /** Пиксельные искры вокруг маскота: позиция и задержка анимации. */

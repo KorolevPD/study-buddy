@@ -27,6 +27,12 @@ export default function GlobalError({
                 }}
             >
                 <main style={{ maxWidth: '28rem', textAlign: 'center' }}>
+                    {/*
+                     * global-error заменяет корневой layout и обязан быть клиентским
+                     * компонентом, поэтому `metadata` здесь недоступна — заголовок
+                     * вкладки задаём React-компонентом `<title>`.
+                     */}
+                    <title>Критическая ошибка | Study-Buddy</title>
                     <h1 style={{ fontSize: '1.5rem', fontWeight: 600, margin: '0 0 12px' }}>
                         Что-то пошло не так
                     </h1>

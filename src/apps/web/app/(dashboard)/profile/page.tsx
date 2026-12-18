@@ -14,6 +14,9 @@ import { ChangePasswordForm } from './change-password-form'
 import { ProfileNameForm } from './profile-name-form'
 import { ProfileProgramForm } from './profile-program-form'
 
+/** Заголовок вкладки: «Профиль». */
+export const metadata = { title: 'Профиль' }
+
 export default async function ProfilePage() {
     const user = await requireUser('/profile')
 

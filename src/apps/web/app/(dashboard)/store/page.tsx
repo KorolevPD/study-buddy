@@ -4,6 +4,9 @@ import { prisma } from '@/lib/prisma'
 import { generatePromoQrDataUrl } from '@/lib/store/promo-qr'
 import { StoreCatalog } from '@/components/store/store-catalog'
 
+/** Заголовок вкладки: «Магазин». */
+export const metadata = { title: 'Магазин' }
+
 /**
  * Страница магазина: каталог товаров за поинты и история полученных наград.
  *

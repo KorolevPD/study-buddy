@@ -13,6 +13,9 @@ import { prisma } from '@/lib/prisma'
 import { listTasksForUser } from '@/lib/task-queries'
 import { CalendarView } from '@/components/calendar/calendar-view'
 
+/** Заголовок вкладки: «Календарь» (H1 страницы — «Задания» — не меняем, Issue #98). */
+export const metadata = { title: 'Календарь' }
+
 interface CalendarPageProps {
     /**
      * Параметры адреса. `date` (`YYYY-MM-DD`) открывает календарь на месяце
