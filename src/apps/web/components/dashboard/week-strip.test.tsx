@@ -84,18 +84,25 @@ describe('Полоса недели: интерактивность дней', (
         expect(screen.getByRole('button', { name: 'Эссе' })).toBeInTheDocument()
     })
 
-    it('должен показывать «+Добавить задачу» по центру пустой ячейки', () => {
+    it('должен показывать «+Добавить задачу» по центру пустой ячейки на десктопе и «+» на мобильном', () => {
         // Дано/Когда: открыт дашборд, 7 декабря пустой
         render(<WeekStrip days={DAYS} tasks={TASKS} todayIso={TODAY} />)
 
-        // Тогда: внутри пустой ячейки по центру отображается «+Добавить задачу»
+        // Тогда: внутри пустой ячейки по центру отображается подпись
         const cell = screen.getByRole('button', {
             name: 'Добавить задачу на 7 декабря 2026',
         })
-        const label = within(cell).getByText('+Добавить задачу')
-        expect(label).toHaveClass('items-center')
-        expect(label).toHaveClass('justify-center')
-        expect(label).toHaveClass('text-center')
+        const fullLabel = within(cell).getByText('+Добавить задачу')
+        const mobileLabel = within(cell).getByText('+')
+        const wrapper = fullLabel.parentElement as HTMLElement
+        expect(wrapper).toHaveClass('items-center')
+        expect(wrapper).toHaveClass('justify-center')
+        expect(wrapper).toHaveClass('text-center')
+
+        // Тогда: на мобильном остаётся только «+», на десктопе — полный текст
+        expect(mobileLabel).toHaveClass('sm:hidden')
+        expect(fullLabel).toHaveClass('hidden')
+        expect(fullLabel).toHaveClass('sm:inline')
     })
 
     it('должен открывать окно дня по клику на пустую ячейку', () => {

@@ -137,7 +137,8 @@ export function WeekStrip({
                                             : 'text-muted-foreground'
                                     )}
                                 >
-                                    +Добавить задачу
+                                    <span className="sm:hidden">+</span>
+                                    <span className="hidden sm:inline">+Добавить задачу</span>
                                 </span>
                             )}
                         </button>
