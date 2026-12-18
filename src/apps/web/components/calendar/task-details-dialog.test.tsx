@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { CalendarTask } from '@workspace/lib'
 
 const { routerMock } = vi.hoisted(() => ({
@@ -7,10 +7,6 @@ const { routerMock } = vi.hoisted(() => ({
 }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
-
-vi.mock('next/image', () => ({
-    default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
-}))
 
 vi.mock('@remixicon/react', () => ({
     RiAlertLine: () => <svg aria-hidden />,
@@ -20,7 +16,6 @@ vi.mock('@remixicon/react', () => ({
     RiEditLine: () => <svg aria-hidden />,
     RiExternalLinkLine: () => <svg aria-hidden />,
     RiSendPlane2Line: () => <svg aria-hidden />,
-    RiSparkling2Line: () => <svg aria-hidden />,
 }))
 
 import { TaskDetailsDialog } from './task-details-dialog'
@@ -33,24 +28,13 @@ const TASK: CalendarTask = {
     endDate: '2026-12-06',
 }
 
-function jsonResponse(body: unknown): Response {
-    return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-    })
-}
-
-function emptyHistory() {
-    return jsonResponse({ taskId: TASK.id, chatId: null, messages: [] })
-}
-
-function renderDialog() {
+function renderDialog(task: CalendarTask = TASK) {
     const onClose = vi.fn()
     const onEdit = vi.fn()
     const onDelete = vi.fn()
     render(
         <TaskDetailsDialog
-            task={TASK}
+            task={task}
             onClose={onClose}
             onEdit={onEdit}
             onDelete={onDelete}
@@ -59,184 +43,72 @@ function renderDialog() {
     return { onClose, onEdit, onDelete }
 }
 
-/** Открывает панель чата кнопкой «Помощь ИИ». */
-function openAiPanel() {
-    fireEvent.click(screen.getByRole('button', { name: 'Помощь ИИ' }))
-}
-
 afterEach(() => {
     vi.restoreAllMocks()
-    vi.unstubAllGlobals()
     routerMock.push.mockReset()
     routerMock.replace.mockReset()
     routerMock.refresh.mockReset()
 })
 
-describe('Карточка задачи и панель «Помощь ИИ»', () => {
-    it('должен показывать содержимое задачи вертикально и скрывать панель чата по умолчанию', () => {
+describe('Мобильная карточка задачи', () => {
+    it('должен показывать содержимое задачи без кнопки «Помощь ИИ»', () => {
         // Дано/Когда: студент открыл карточку задачи из календаря
         renderDialog()
 
-        // Тогда: видны заголовок, описание и период, а панели чата нет
+        // Тогда: видны заголовок, описание и период, а кнопки ИИ и панели чата нет
         expect(screen.getByText('Контрольная работа')).toBeInTheDocument()
         expect(screen.getByText('Подготовиться к контрольной')).toBeInTheDocument()
         expect(screen.getByText('4 декабря 2026 — 6 декабря 2026')).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Помощь ИИ' })).not.toBeInTheDocument()
         expect(screen.queryByRole('heading', { name: 'ИИ-помощник' })).not.toBeInTheDocument()
         expect(screen.queryByRole('log')).not.toBeInTheDocument()
     })
 
-    it('должен показывать три кнопки действий внизу, где «Помощь ИИ» — акцентная на всю ширину', () => {
+    it('должен показывать действия и кнопку «Открыть страницу с заданием»', () => {
         // Дано/Когда: карточка задачи открыта
         renderDialog()
 
-        // Тогда: видны три кнопки, «Помощь ИИ» занимает всю ширину и акцентная
+        // Тогда: видны редактирование, удаление и одна кнопка открытия страницы
         expect(screen.getByRole('button', { name: 'Удалить' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Редактировать' })).toBeInTheDocument()
-        const aiButton = screen.getByRole('button', { name: 'Помощь ИИ' })
-        expect(aiButton).toHaveClass('w-full')
-        expect(aiButton).toHaveClass('bg-primary')
+        const openButton = screen.getByRole('button', {
+            name: 'Открыть страницу с заданием',
+        })
+        expect(openButton).toHaveClass('w-full')
+        expect(screen.queryByRole('button', { name: 'Открыть страницу' })).not.toBeInTheDocument()
     })
 
-    it('должен открывать реальную панель чата справа по кнопке «Помощь ИИ» и оставлять карточку видимой', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(emptyHistory()))
-        renderDialog()
+    it('должен скрывать редактирование и удаление для задачи без прав', () => {
+        // Дано/Когда: студент открыл групповое задание только для чтения
+        renderDialog({ ...TASK, canEdit: false })
 
-        openAiPanel()
-
-        // Тогда: панель появилась, запросилась история, карточка осталась видимой
-        expect(screen.getByRole('heading', { name: 'ИИ-помощник' })).toBeInTheDocument()
-        expect(screen.getByText('Контрольная работа')).toBeInTheDocument()
-        expect(await screen.findByText('Пока нет сообщений')).toBeInTheDocument()
-        expect(fetch).toHaveBeenCalledWith(
-            `/api/ai/chat?taskId=${TASK.id}`,
-            expect.objectContaining({ method: 'GET' })
-        )
-    })
-
-    it('должен показывать маскот, описание, поле ввода и кнопку отправки в панели', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(emptyHistory()))
-        renderDialog()
-        openAiPanel()
-
-        const mascot = screen.getByRole('img', { name: 'Маскот Study-Buddy' })
-        expect(mascot).toHaveAttribute('src', '/study-buddy-mascot.png')
-        expect(screen.getByText(/Я помогу разобраться в задании/)).toBeInTheDocument()
-        expect(screen.getByLabelText('Сообщение ИИ-помощнику')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Отправить сообщение' })).toBeInTheDocument()
-        await screen.findByText('Пока нет сообщений')
-    })
-
-    it('должен закрывать панель по крестику, оставляя карточку открытой и возвращая фокус', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(emptyHistory()))
-        renderDialog()
-        const aiButton = screen.getByRole('button', { name: 'Помощь ИИ' })
-        openAiPanel()
-        await screen.findByText('Пока нет сообщений')
-
-        fireEvent.click(screen.getByRole('button', { name: 'Закрыть панель ИИ-помощника' }))
-
-        expect(screen.queryByRole('heading', { name: 'ИИ-помощник' })).not.toBeInTheDocument()
-        expect(screen.getByText('Контрольная работа')).toBeInTheDocument()
-        await waitFor(() => expect(aiButton).toHaveFocus())
-    })
-
-    it('должен перечитывать историю при повторном открытии панели', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(emptyHistory())
-        vi.stubGlobal('fetch', fetchMock)
-        renderDialog()
-
-        openAiPanel()
-        await screen.findByText('Пока нет сообщений')
-        fireEvent.click(screen.getByRole('button', { name: 'Закрыть панель ИИ-помощника' }))
-
-        openAiPanel()
-
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-    })
-
-    it('должен закрывать панель чата и вызывать прежние действия «Редактировать» и «Удалить»', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(emptyHistory()))
-        const { onEdit, onDelete } = renderDialog()
-        openAiPanel()
-        await screen.findByText('Пока нет сообщений')
-
-        fireEvent.click(screen.getByRole('button', { name: 'Редактировать' }))
-        expect(onEdit).toHaveBeenCalledWith(TASK)
-        expect(screen.queryByRole('heading', { name: 'ИИ-помощник' })).not.toBeInTheDocument()
-
-        openAiPanel()
-        await screen.findByText('Пока нет сообщений')
-        fireEvent.click(screen.getByRole('button', { name: 'Удалить' }))
-        expect(onDelete).toHaveBeenCalledWith(TASK)
-        expect(screen.queryByRole('heading', { name: 'ИИ-помощник' })).not.toBeInTheDocument()
-    })
-
-    it('должен связывать кнопку «Помощь ИИ» с панелью через aria-expanded и aria-controls', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(emptyHistory()))
-        renderDialog()
-        const aiButton = screen.getByRole('button', { name: 'Помощь ИИ' })
-
-        expect(aiButton).toHaveAttribute('aria-controls', 'task-ai-panel')
-        expect(aiButton).toHaveAttribute('aria-expanded', 'false')
-
-        openAiPanel()
-
-        expect(aiButton).toHaveAttribute('aria-expanded', 'true')
-        const panel = document.getElementById('task-ai-panel')
-        expect(panel).not.toBeNull()
-        expect(within(panel as HTMLElement).getByLabelText('Сообщение ИИ-помощнику')).toBeInTheDocument()
+        // Тогда: остаётся только открытие страницы задания
+        expect(screen.queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Редактировать' })).not.toBeInTheDocument()
         expect(
-            within(panel as HTMLElement).getByRole('button', { name: 'Закрыть панель ИИ-помощника' })
+            screen.getByRole('button', { name: 'Открыть страницу с заданием' })
         ).toBeInTheDocument()
-        await screen.findByText('Пока нет сообщений')
     })
 
-    it('должен открывать панель на весь экран на мобильном (fixed inset-0)', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(emptyHistory()))
-        renderDialog()
-        openAiPanel()
+    it('должен вызывать редактирование и удаление задачи', () => {
+        // Дано: карточка задачи открыта
+        const { onEdit, onDelete } = renderDialog()
 
-        const panel = document.getElementById('task-ai-panel')
-        expect(panel).not.toBeNull()
-        expect(panel?.className).toContain('fixed')
-        expect(panel?.className).toContain('inset-0')
-        expect(panel?.className).toContain('sm:static')
-        expect(panel?.className).toContain('sm:min-w-[640px]')
-        await screen.findByText('Пока нет сообщений')
+        // Когда: пользователь нажимает «Редактировать» и «Удалить»
+        fireEvent.click(screen.getByRole('button', { name: 'Редактировать' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Удалить' }))
+
+        // Тогда: вызываются соответствующие действия
+        expect(onEdit).toHaveBeenCalledWith(TASK)
+        expect(onDelete).toHaveBeenCalledWith(TASK)
     })
 
-    it('должен делать карточку задачи заметно шире (sm:max-w-6xl)', () => {
-        // Дано/Когда: карточка задачи открыта на десктопе
-        renderDialog()
-
-        // Тогда: диалог ограничен 72rem (~1152 px) и не выходит за вьюпорт
-        const dialog = document.querySelector('[data-slot="dialog-content"]')
-        expect(dialog).not.toBeNull()
-        expect(dialog?.className).toContain('sm:max-w-6xl')
-        expect(dialog?.className).toContain('w-[calc(100vw-2rem)]')
-    })
-
-    it('должен распределять ширину 1/4 (инфо) : 3/4 (чат), когда чат открыт', async () => {
-        // Дано/Когда: в модальной карточке открыта панель ИИ
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(emptyHistory()))
-        renderDialog()
-        openAiPanel()
-        await screen.findByText('Пока нет сообщений')
-
-        // Тогда: информация о задаче — узкая колонка (~1/4), чат — не уже 640 px
-        const info = document.querySelector('[data-slot="task-details-info"]')
-        const panel = document.getElementById('task-ai-panel')
-        expect(info?.className).toContain('sm:w-1/4')
-        expect(panel?.className).toContain('sm:min-w-[640px]')
-        expect(panel?.className).toContain('sm:flex-1')
-    })
-
-    it('должен закрывать карточку и открывать страницу задачи по кнопке «Открыть страницу»', () => {
+    it('должен закрывать карточку и открывать страницу задания', () => {
         // Дано: карточка задачи открыта
         const { onClose } = renderDialog()
 
-        // Когда: пользователь нажимает «Открыть страницу»
-        fireEvent.click(screen.getByRole('button', { name: 'Открыть страницу' }))
+        // Когда: пользователь нажимает «Открыть страницу с заданием»
+        fireEvent.click(screen.getByRole('button', { name: 'Открыть страницу с заданием' }))
 
         // Тогда: карточка закрывается и происходит переход на /tasks/{id}
         expect(onClose).toHaveBeenCalledTimes(1)
