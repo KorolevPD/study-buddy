@@ -20,6 +20,7 @@ import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
 import {
     getTasksForDay,
     layoutWeek,
+    MAX_VISIBLE_DAY_TASKS,
     resizeTaskEndDate,
     resizeTaskStartDate,
     type TaskDateRange,
@@ -432,7 +433,21 @@ export function CalendarGrid({
             </div>
 
             {grid.weeks.map((week) => {
-                const { segments, laneCount } = layoutWeek(week, displayTasks, todayIso)
+                const dayTasksByIso = new Map(
+                    week.map((iso) => [iso, getTasksForDay(displayTasks, iso, todayIso)])
+                )
+                const overflowDays = new Set(
+                    week.filter(
+                        (iso) =>
+                            (dayTasksByIso.get(iso)?.length ?? 0) > MAX_VISIBLE_DAY_TASKS
+                    )
+                )
+                const { segments, laneCount } = layoutWeek(
+                    week,
+                    displayTasks,
+                    todayIso,
+                    overflowDays
+                )
                 const rowHeight = Math.max(
                     MIN_ROW_HEIGHT,
                     WEEK_HEADER_HEIGHT + Math.max(1, laneCount) * LANE_HEIGHT + 10
@@ -456,8 +471,8 @@ export function CalendarGrid({
                                 const outside = !isDateInMonth(iso, year, month)
                                 const today = iso === todayIso
                                 const selected = iso === selectedDate
-                                const dayTasks = getTasksForDay(displayTasks, iso, todayIso)
-                                const overflow = dayTasks.length >= 4
+                                const dayTasks = dayTasksByIso.get(iso) ?? []
+                                const overflow = overflowDays.has(iso)
 
                                 return (
                                     <div
@@ -544,6 +559,21 @@ export function CalendarGrid({
                                                 })
                                             )}
                                         </div>
+
+                                        {/* Десктоп: при 4+ задачах вместо расписания — их число. */}
+                                        {overflow ? (
+                                            <div
+                                                data-day-task-count
+                                                className="hidden flex-1 items-center justify-center md:flex"
+                                            >
+                                                <span
+                                                    aria-label={`${dayTasks.length} задач`}
+                                                    className="flex min-w-8 items-center justify-center rounded-lg bg-muted px-2 py-1 text-sm font-semibold text-foreground"
+                                                >
+                                                    {dayTasks.length}
+                                                </span>
+                                            </div>
+                                        ) : null}
                                     </div>
                                 )
                             })}
