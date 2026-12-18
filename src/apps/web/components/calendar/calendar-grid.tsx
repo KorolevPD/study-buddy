@@ -18,7 +18,7 @@ import { Card } from '@workspace/ui/components/card'
 import { cn } from '@workspace/ui/lib/utils'
 import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
 import {
-    compareTasksByPriority,
+    getOverflowPreviewTasks,
     getTasksForDay,
     layoutWeek,
     MAX_VISIBLE_DAY_TASKS,
@@ -115,23 +115,6 @@ interface TaskSegmentProps {
 
 function clamp(value: number, min: number, max: number): number {
     return Math.min(Math.max(value, min), max)
-}
-
-/**
- * Задачи для компактного превью переполненного дня: сначала самые короткие
- * названия, при равной длине — обычный порядок по приоритету.
- */
-function getDayPreviewTasks(
-    tasks: readonly CalendarTask[],
-    todayIso: string
-): CalendarTask[] {
-    return [...tasks]
-        .sort(
-            (a, b) =>
-                a.title.length - b.title.length ||
-                compareTasksByPriority(a, b, todayIso)
-        )
-        .slice(0, MAX_VISIBLE_DAY_TASKS)
 }
 
 /**
@@ -459,17 +442,27 @@ export function CalendarGrid({
                 const dayTasksByIso = new Map(
                     week.map((iso) => [iso, getTasksForDay(displayTasks, iso, todayIso)])
                 )
-                const overflowDays = new Set(
-                    week.filter(
-                        (iso) =>
-                            (dayTasksByIso.get(iso)?.length ?? 0) > MAX_VISIBLE_DAY_TASKS
+                // В переполненном дне оставляем в сетке только три задачи
+                // с самым ранним дедлайном, остальные скрываем в этой ячейке.
+                const hiddenTasksByDay = new Map<string, Set<string>>()
+                const overflowHiddenCount = new Map<string, number>()
+                for (const iso of week) {
+                    const dayTasks = dayTasksByIso.get(iso) ?? []
+                    if (dayTasks.length <= MAX_VISIBLE_DAY_TASKS) continue
+                    const previewTasks = getOverflowPreviewTasks(dayTasks, todayIso)
+                    const previewIds = new Set(previewTasks.map((task) => task.id))
+                    const hiddenTasks = dayTasks.filter((task) => !previewIds.has(task.id))
+                    hiddenTasksByDay.set(
+                        iso,
+                        new Set(hiddenTasks.map((task) => task.id))
                     )
-                )
+                    overflowHiddenCount.set(iso, hiddenTasks.length)
+                }
                 const { segments, laneCount } = layoutWeek(
                     week,
                     displayTasks,
                     todayIso,
-                    overflowDays
+                    hiddenTasksByDay
                 )
                 const rowHeight = Math.max(
                     MIN_ROW_HEIGHT,
@@ -495,11 +488,8 @@ export function CalendarGrid({
                                 const today = iso === todayIso
                                 const selected = iso === selectedDate
                                 const dayTasks = dayTasksByIso.get(iso) ?? []
-                                const overflow = overflowDays.has(iso)
-                                const previewTasks = overflow
-                                    ? getDayPreviewTasks(dayTasks, todayIso)
-                                    : []
-                                const hiddenTaskCount = dayTasks.length - previewTasks.length
+                                const overflow = overflowHiddenCount.has(iso)
+                                const hiddenTaskCount = overflowHiddenCount.get(iso) ?? 0
 
                                 return (
                                     <div
@@ -587,36 +577,14 @@ export function CalendarGrid({
                                             )}
                                         </div>
 
-                                        {/* Десктоп: при 4+ задачах — три самых коротких и +N снизу. */}
+                                        {/* Десктоп: +N скрытых задач внизу переполненной ячейки. */}
                                         {overflow ? (
-                                            <div
-                                                data-day-task-preview
-                                                className="hidden min-h-0 flex-1 flex-col gap-0.5 overflow-hidden md:flex"
+                                            <span
+                                                data-day-task-more
+                                                className="absolute right-1 bottom-0.5 z-20 hidden rounded bg-background/80 px-1 text-xs leading-4 font-medium text-muted-foreground md:inline-flex"
                                             >
-                                                {previewTasks.map((task) => (
-                                                    <button
-                                                        key={task.id}
-                                                        type="button"
-                                                        title={task.title}
-                                                        aria-label={`Открыть задачу «${task.title}»`}
-                                                        onClick={(event) => {
-                                                            event.stopPropagation()
-                                                            onTaskClick(task, iso)
-                                                        }}
-                                                        className="truncate rounded px-1 text-left text-xs leading-4 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                                    >
-                                                        {task.title}
-                                                    </button>
-                                                ))}
-                                                {hiddenTaskCount > 0 ? (
-                                                    <span
-                                                        data-day-task-more
-                                                        className="mt-auto shrink-0 px-1 text-xs font-medium text-muted-foreground"
-                                                    >
-                                                        +{hiddenTaskCount}
-                                                    </span>
-                                                ) : null}
-                                            </div>
+                                                +{hiddenTaskCount}
+                                            </span>
                                         ) : null}
                                     </div>
                                 )

@@ -8,7 +8,8 @@ export interface TaskDateRange {
 
 /**
  * Сколько задач показывать прямо в ячейке дня на десктопе.
- * Если задач больше, вместо списка выводится компактный счётчик.
+ * Если задач больше, остаются только самые ранние по дедлайну, а снизу
+ * выводится `+N` с количеством скрытых задач.
  */
 export const MAX_VISIBLE_DAY_TASKS = 3
 
@@ -103,6 +104,27 @@ export function compareTasksByPriority(
 }
 
 /**
+ * Задачи переполненного дня для показа в ячейке: сначала с самым ранним
+ * дедлайном (`endDate`), при равенстве — в обычном порядке приоритета.
+ */
+export function getOverflowPreviewTasks(
+    tasks: readonly CalendarTask[],
+    todayIso: string,
+    limit: number = MAX_VISIBLE_DAY_TASKS
+): CalendarTask[] {
+    return [...tasks]
+        .sort(
+            (a, b) =>
+                a.endDate.localeCompare(b.endDate) ||
+                compareTasksByPriority(a, b, todayIso)
+        )
+        .slice(0, limit)
+}
+
+/** Скрытые задачи по дням недели: день → id задач, не рисуемых в этой ячейке. */
+export type HiddenTasksByDay = ReadonlyMap<string, ReadonlySet<string>>
+
+/**
  * Раскладывает задачи недели по дорожкам (lanes) так, чтобы пересекающиеся
  * по дням отрезки не накладывались друг на друга. Задача, выходящая за границы
  * недели, обрезается по её краю.
@@ -116,7 +138,7 @@ export function layoutWeek(
     week: readonly string[],
     tasks: readonly CalendarTask[],
     todayIso: string,
-    hiddenDays: ReadonlySet<string> = new Set()
+    hiddenTasksByDay: HiddenTasksByDay = new Map()
 ): WeekLayout {
     if (week.length === 0) return { segments: [], laneCount: 0 }
 
@@ -134,13 +156,15 @@ export function layoutWeek(
                 task.endDate > weekEnd ? week.length - 1 : week.indexOf(task.endDate)
             if (fullStartCol < 0 || fullEndCol < 0 || fullStartCol > fullEndCol) return []
 
-            // День с 4+ задачами показывает только счётчик, поэтому отрезки
-            // пересекающих его задач разрезаются и не рисуются в этой ячейке.
+            // В переполненной ячейке показываются только самые ранние по
+            // дедлайну задачи. Остальные пересекающие её задачи разрезаются
+            // и не рисуются в этой ячейке, но остаются на соседних днях.
             const runs: Array<{ startCol: number; endCol: number }> = []
             let runStart: number | null = null
             for (let col = fullStartCol; col <= fullEndCol; col += 1) {
                 const day = week[col]
-                const hidden = day !== undefined && hiddenDays.has(day)
+                const hidden =
+                    day !== undefined && (hiddenTasksByDay.get(day)?.has(task.id) ?? false)
                 if (!hidden) {
                     if (runStart === null) runStart = col
                 } else if (runStart !== null) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { calculateTaskPriority, getMonthGrid, type CalendarTask } from '@workspace/lib'
-import { getTasksForDay, layoutWeek } from './calendar-layout'
+import { getOverflowPreviewTasks, getTasksForDay, layoutWeek } from './calendar-layout'
 
 /** Фиксированная дата «сегодня» для всех тестов сортировки. */
 const TODAY = '2026-12-04'
@@ -85,6 +85,43 @@ describe('Сортировка задач календаря', () => {
         // Тогда: порядок соответствует новым приоритетам на каждый день
         expect(onTenth.map((item) => item.id)).toEqual(['long', 'short'])
         expect(onTwelfth.map((item) => item.id)).toEqual(['short', 'long'])
+    })
+})
+
+describe('Задачи переполненного дня', () => {
+    it('должен выбирать три задачи с самым ранним дедлайном', () => {
+        // Дано: задачи с разными датами окончания
+        const later = task('later', 'Поздняя', TODAY, '2026-12-06')
+        const soon = task('soon', 'Ранняя', TODAY, TODAY)
+        const mid = task('mid', 'Средняя', TODAY, '2026-12-05')
+        const latest = task('latest', 'Самая поздняя', TODAY, '2026-12-08')
+        const extra = task('extra', 'Ещё одна', TODAY, '2026-12-07')
+
+        // Когда: выбираются задачи для переполненной ячейки
+        const result = getOverflowPreviewTasks([later, latest, soon, extra, mid], TODAY)
+
+        // Тогда: остаются три с наиболее ранним окончанием
+        expect(result.map((item) => item.id)).toEqual(['soon', 'mid', 'later'])
+    })
+
+    it('должен скрывать только указанные задачи в переполненном дне', () => {
+        // Дано: задача-диапазон и скрытие её только на 4 декабря
+        const week = getMonthGrid(2026, 11).weeks[0] ?? []
+        const hiddenTasksByDay = new Map([['2026-12-04', new Set(['range'])]])
+
+        // Когда: строится раскладка недели
+        const { segments } = layoutWeek(
+            week,
+            [task('range', 'Диапазон', '2026-12-02', '2026-12-06')],
+            TODAY,
+            hiddenTasksByDay
+        )
+
+        // Тогда: отрезок разрезан вокруг скрытого дня
+        expect(segments.map((segment) => [segment.startCol, segment.endCol])).toEqual([
+            [2, 3],
+            [5, 6],
+        ])
     })
 })
 
