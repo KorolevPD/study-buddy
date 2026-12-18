@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
     daysBetween,
     formatDateLabel,
@@ -398,6 +398,26 @@ export function CalendarGrid({
         startDate: string
         endDate: string
     } | null>(null)
+    const [laneOverridesByWeek, setLaneOverridesByWeek] = useState<
+        Map<string, Map<string, number>>
+    >(() => new Map())
+    /** Дорожки, зафиксированные после растягивания, чтобы задача не прыгала обратно. */
+    const previewLanesRef = useRef<Map<string, Map<string, number>> | null>(null)
+    /** Текущая дорожка растягиваемой задачи в каждой неделе. */
+    const resizeLaneByWeekRef = useRef<Map<string, number>>(new Map())
+    const resizeTaskIdRef = useRef<string | null>(null)
+
+    const viewKey = `${year}-${month}`
+    const previousViewKeyRef = useRef(viewKey)
+    useEffect(() => {
+        if (previousViewKeyRef.current === viewKey) return
+        previousViewKeyRef.current = viewKey
+        setResizePreview(null)
+        setLaneOverridesByWeek(new Map())
+        previewLanesRef.current = null
+        resizeLaneByWeekRef.current = new Map()
+        resizeTaskIdRef.current = null
+    }, [viewKey])
 
     const displayTasks = resizePreview
         ? tasks.map((task) =>
@@ -412,6 +432,85 @@ export function CalendarGrid({
         : tasks
 
     const baseTaskById = new Map(tasks.map((task) => [task.id, task]))
+
+    const weekLayouts = grid.weeks.map((week) => {
+        const weekStart = week[0] ?? ''
+        const storedOverrides = laneOverridesByWeek.get(weekStart)
+        const baseLayout = layoutWeek(
+            week,
+            tasks,
+            todayIso,
+            storedOverrides ? { laneOverrides: storedOverrides } : undefined
+        )
+        if (!resizePreview) return { week, layout: baseLayout, baseLayout }
+
+        // Во время растягивания все остальные задачи остаются на своих
+        // дорожках. Растягиваемая задача тоже сохраняет дорожку, пока не
+        // столкнётся с другой задачей — тогда выбирается ближайшая свободная.
+        const previewOverrides = new Map<string, number>()
+        for (const segment of baseLayout.segments) {
+            previewOverrides.set(segment.task.id, segment.lane)
+        }
+        const preferredLane =
+            resizeLaneByWeekRef.current.get(weekStart) ??
+            previewOverrides.get(resizePreview.taskId)
+        if (preferredLane !== undefined) {
+            previewOverrides.set(resizePreview.taskId, preferredLane)
+        }
+        const layout = layoutWeek(week, displayTasks, todayIso, {
+            laneOverrides: previewOverrides,
+            deferTaskId: resizePreview.taskId,
+        })
+        const activeSegment = layout.segments.find(
+            (segment) => segment.task.id === resizePreview.taskId
+        )
+        if (activeSegment) {
+            resizeLaneByWeekRef.current.set(weekStart, activeSegment.lane)
+        }
+        return { week, layout, baseLayout }
+    })
+
+    if (resizePreview) {
+        const snapshot = new Map<string, Map<string, number>>()
+        for (const { week, layout, baseLayout } of weekLayouts) {
+            const active = [...layout.segments, ...baseLayout.segments].some(
+                (segment) => segment.task.id === resizePreview.taskId
+            )
+            if (!active) continue
+            snapshot.set(
+                week[0] ?? '',
+                new Map(layout.segments.map((segment) => [segment.task.id, segment.lane]))
+            )
+        }
+        previewLanesRef.current = snapshot
+    }
+
+    function handleResizePreview(taskId: string, dates: TaskDateRange | null) {
+        if (dates) {
+            if (resizeTaskIdRef.current !== taskId) {
+                resizeTaskIdRef.current = taskId
+                resizeLaneByWeekRef.current = new Map()
+                previewLanesRef.current = null
+            }
+            setResizePreview({ taskId, ...dates })
+            return
+        }
+
+        setResizePreview(null)
+        const snapshot = previewLanesRef.current
+        if (snapshot && snapshot.size > 0) {
+            setLaneOverridesByWeek((previous) => {
+                const next = new Map(previous)
+                for (const [weekStart, lanes] of snapshot) {
+                    next.set(weekStart, new Map(lanes))
+                }
+                return next
+            })
+        }
+        previewLanesRef.current = null
+        resizeLaneByWeekRef.current = new Map()
+        resizeTaskIdRef.current = null
+    }
 
     return (
         <div className="relative">
@@ -431,8 +530,8 @@ export function CalendarGrid({
                 ))}
             </div>
 
-            {grid.weeks.map((week) => {
-                const { segments, laneCount } = layoutWeek(week, displayTasks, todayIso)
+            {weekLayouts.map(({ week, layout }) => {
+                const { segments, laneCount } = layout
                 const rowHeight = Math.max(
                     MIN_ROW_HEIGHT,
                     WEEK_HEADER_HEIGHT + Math.max(1, laneCount) * LANE_HEIGHT + 10
@@ -571,9 +670,7 @@ export function CalendarGrid({
                                         onMoveTask={onMoveTask}
                                         onResizeTask={onResizeTask}
                                         onResizePreview={(dates) =>
-                                            setResizePreview(
-                                                dates ? { taskId: baseTask.id, ...dates } : null
-                                            )
+                                            handleResizePreview(baseTask.id, dates)
                                         }
                                     />
                                 )

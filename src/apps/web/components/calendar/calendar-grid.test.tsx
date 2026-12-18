@@ -775,6 +775,90 @@ describe('Перетаскивание и растягивание задач', 
         rectSpy.mockRestore()
     })
 
+    it('не должен менять дорожку задачи при продлении, если нет пересечения', () => {
+        // Дано: две пересекающиеся задачи на 4 декабря; после продления
+        // приоритет растягиваемой задачи меняется, и обычная раскладка
+        // поменяла бы их дорожки местами
+        const taskA: CalendarTask = {
+            id: 'a',
+            title: 'А',
+            description: null,
+            startDate: '2026-12-04',
+            endDate: '2026-12-04',
+        }
+        const taskB: CalendarTask = {
+            id: 'b',
+            title: 'Б',
+            description: null,
+            startDate: '2026-12-02',
+            endDate: '2026-12-04',
+        }
+        const rectSpy = mockGridRects()
+        const { container } = renderGrid([taskA, taskB], { onResizeTask: vi.fn() })
+
+        const beforeA = container.querySelector('[data-task-id="a"]') as HTMLElement
+        const beforeB = container.querySelector('[data-task-id="b"]') as HTMLElement
+        expect(beforeA).toHaveAttribute('data-lane', '0')
+        expect(beforeB).toHaveAttribute('data-lane', '1')
+
+        // Когда: пользователь продлевает задачу A на 5 декабря и удерживает край
+        const handle = screen.getByRole('button', {
+            name: 'Изменить дату окончания задачи «А»',
+        })
+        fireEvent.pointerDown(handle, { button: 0, clientX: 450, clientY: 50 })
+        fireEvent.pointerMove(handle, { clientX: 550, clientY: 50 })
+
+        // Тогда: A остаётся на своей дорожке, B тоже не сдвигается
+        expect(container.querySelector('[data-task-id="a"]')).toHaveAttribute('data-lane', '0')
+        expect(container.querySelector('[data-task-id="b"]')).toHaveAttribute('data-lane', '1')
+
+        // Тогда: после отпускания дорожки не сбрасываются обратно
+        fireEvent.pointerUp(handle, { clientX: 550, clientY: 50 })
+        expect(container.querySelector('[data-task-id="a"]')).toHaveAttribute('data-lane', '0')
+        rectSpy.mockRestore()
+    })
+
+    it('должен сдвигать задачу на свободную дорожку только при пересечении и не отжимать её', () => {
+        // Дано: две задачи на соседних днях, изначально на одной дорожке
+        const taskA: CalendarTask = {
+            id: 'a',
+            title: 'А',
+            description: null,
+            startDate: '2026-12-04',
+            endDate: '2026-12-04',
+        }
+        const taskB: CalendarTask = {
+            id: 'b',
+            title: 'Б',
+            description: null,
+            startDate: '2026-12-05',
+            endDate: '2026-12-05',
+        }
+        const rectSpy = mockGridRects()
+        const { container } = renderGrid([taskA, taskB], { onResizeTask: vi.fn() })
+        expect(container.querySelector('[data-task-id="a"]')).toHaveAttribute('data-lane', '0')
+        expect(container.querySelector('[data-task-id="b"]')).toHaveAttribute('data-lane', '0')
+
+        // Когда: A продлевают на 5 декабря — возникает пересечение с B
+        const handle = screen.getByRole('button', {
+            name: 'Изменить дату окончания задачи «А»',
+        })
+        fireEvent.pointerDown(handle, { button: 0, clientX: 450, clientY: 50 })
+        fireEvent.pointerMove(handle, { clientX: 550, clientY: 50 })
+
+        // Тогда: вниз уходит именно растягиваемая A, а B остаётся на месте
+        expect(container.querySelector('[data-task-id="a"]')).toHaveAttribute('data-lane', '1')
+        expect(container.querySelector('[data-task-id="b"]')).toHaveAttribute('data-lane', '0')
+
+        // Когда: пользователь, не отпуская край, сокращает A обратно на 4 декабря
+        fireEvent.pointerMove(handle, { clientX: 450, clientY: 50 })
+
+        // Тогда: A не отжимается обратно на верхнюю дорожку, пока её удерживают
+        expect(container.querySelector('[data-task-id="a"]')).toHaveAttribute('data-lane', '1')
+        expect(container.querySelector('[data-task-id="b"]')).toHaveAttribute('data-lane', '0')
+        rectSpy.mockRestore()
+    })
+
     it('должен показывать предпросмотр диапазона на соседней неделе при растягивании', () => {
         // Дано: задача на 4 декабря в первой неделе, строки по 100px
         const rectSpy = mockGridRects()

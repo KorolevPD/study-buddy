@@ -102,6 +102,18 @@ export function compareTasksByPriority(
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
+export interface LayoutWeekOptions {
+    /**
+     * Желаемые дорожки задач (id → lane). Используется при растягивании и после
+     * него, чтобы карточка не прыгала между рядами без столкновения. Если
+     * желаемая дорожка занята пересекающимся отрезком, выбирается ближайшая
+     * свободная дорожка сверху или снизу.
+     */
+    laneOverrides?: ReadonlyMap<string, number>
+    /** Задачу, которая сейчас растягивается, раскладываем последней. */
+    deferTaskId?: string
+}
+
 /**
  * Раскладывает задачи недели по дорожкам (lanes) так, чтобы пересекающиеся
  * по дням отрезки не накладывались друг на друга. Задача, выходящая за границы
@@ -111,11 +123,16 @@ export function compareTasksByPriority(
  * сначала более приоритетные, при равенстве — по названию. Раскладка жадно
  * кладёт отрезок в первую свободную дорожку, поэтому из двух пересекающихся
  * отрезков более приоритетный всегда оказывается выше.
+ *
+ * Если переданы `laneOverrides`, такие задачи раскладываются первыми и
+ * сохраняют свои дорожки, пока не возникает пересечение. Это не даёт задаче
+ * менять положение во время растягивания из-за пересчёта приоритета.
  */
 export function layoutWeek(
     week: readonly string[],
     tasks: readonly CalendarTask[],
-    todayIso: string
+    todayIso: string,
+    options: LayoutWeekOptions = {}
 ): WeekLayout {
     if (week.length === 0) return { segments: [], laneCount: 0 }
 
@@ -142,19 +159,58 @@ export function layoutWeek(
         )
         .sort((a, b) => compareTasksByPriority(a.task, b.task, todayIso))
 
-    const laneEnds: number[] = []
-    const segments: WeekSegment[] = candidates.map((segment) => {
-        let lane = laneEnds.findIndex((endCol) => endCol < segment.startCol)
-        if (lane === -1) {
-            lane = laneEnds.length
-            laneEnds.push(segment.endCol)
-        } else {
-            laneEnds[lane] = segment.endCol
+    const laneOverrides = options.laneOverrides
+    const deferTaskId = options.deferTaskId
+    const deferred = candidates.filter((segment) => segment.task.id === deferTaskId)
+    const rest = candidates.filter((segment) => segment.task.id !== deferTaskId)
+    const ordered = laneOverrides
+        ? [
+              ...rest.filter((segment) => laneOverrides.has(segment.task.id)),
+              ...rest.filter((segment) => !laneOverrides.has(segment.task.id)),
+              ...deferred,
+          ]
+        : [...rest, ...deferred]
+
+    const laneIntervals: Array<Array<{ startCol: number; endCol: number }>> = []
+
+    function isLaneFree(lane: number, startCol: number, endCol: number): boolean {
+        const intervals = laneIntervals[lane]
+        if (!intervals) return true
+        return intervals.every(
+            (interval) => interval.endCol < startCol || interval.startCol > endCol
+        )
+    }
+
+    function firstFreeLane(startCol: number, endCol: number): number {
+        let lane = 0
+        while (!isLaneFree(lane, startCol, endCol)) lane += 1
+        return lane
+    }
+
+    function nearestFreeLane(preferred: number, startCol: number, endCol: number): number {
+        if (isLaneFree(preferred, startCol, endCol)) return preferred
+        for (let distance = 1; distance < 1000; distance += 1) {
+            const up = preferred - distance
+            if (up >= 0 && isLaneFree(up, startCol, endCol)) return up
+            const down = preferred + distance
+            if (isLaneFree(down, startCol, endCol)) return down
         }
+        return firstFreeLane(startCol, endCol)
+    }
+
+    const segments: WeekSegment[] = ordered.map((segment) => {
+        const preferred = laneOverrides?.get(segment.task.id)
+        const lane =
+            preferred === undefined
+                ? firstFreeLane(segment.startCol, segment.endCol)
+                : nearestFreeLane(preferred, segment.startCol, segment.endCol)
+        const intervals = laneIntervals[lane] ?? []
+        intervals.push({ startCol: segment.startCol, endCol: segment.endCol })
+        laneIntervals[lane] = intervals
         return { ...segment, lane }
     })
 
-    return { segments, laneCount: laneEnds.length }
+    return { segments, laneCount: laneIntervals.length }
 }
 
 /**

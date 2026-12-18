@@ -135,4 +135,33 @@ describe('Дорожки задач в неделе', () => {
         expect(segments.map((segment) => segment.lane)).toEqual([0, 0])
         expect(laneCount).toBe(1)
     })
+
+    it('должен сохранять дорожку из laneOverrides и сдвигать растягиваемую задачу при пересечении', () => {
+        // Дано: две задачи на соседних днях изначально на одной дорожке
+        const week = getMonthGrid(2026, 11).weeks[0] ?? []
+        const a = task('a', 'А', TODAY, TODAY)
+        const b = task('b', 'Б', '2026-12-05', '2026-12-05')
+        const base = layoutWeek(week, [a, b], TODAY)
+        expect(base.segments.map((segment) => `${segment.task.id}:${segment.lane}`)).toEqual([
+            'a:0',
+            'b:0',
+        ])
+
+        // Когда: A продлевают на 5 декабря и обе задачи закреплены на дорожке 0
+        const extendedA = task('a', 'А', TODAY, '2026-12-05')
+        const preview = layoutWeek(week, [extendedA, b], TODAY, {
+            laneOverrides: new Map([
+                ['a', 0],
+                ['b', 0],
+            ]),
+            deferTaskId: 'a',
+        })
+
+        // Тогда: неподвижная B остаётся на дорожке 0, а растягиваемая A уходит на 1
+        expect(
+            preview.segments
+                .map((segment) => `${segment.task.id}:${segment.lane}`)
+                .sort()
+        ).toEqual(['a:1', 'b:0'])
+    })
 })
