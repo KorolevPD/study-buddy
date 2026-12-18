@@ -25,6 +25,7 @@ vi.mock('@/actions/task', () => ({
     updateTaskAction,
     updateTaskPeriodAction,
     deleteTaskAction,
+    getPointRecipientsAction: vi.fn(),
 }))
 
 import { CalendarView } from './calendar-view'

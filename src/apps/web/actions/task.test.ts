@@ -44,6 +44,7 @@ import {
     createTaskAction,
     deleteTaskAction,
     deleteTaskAttachmentAction,
+    getPointRecipientsAction,
     getTasksAction,
     updateTaskAction,
     updateTaskPeriodAction,
@@ -1030,5 +1031,78 @@ describe('Закрытие задания с начислением поинто
         expect(result.formError).toBe('Задание уже закрыто или недоступно для закрытия')
         expect(prismaMock.task.updateMany).not.toHaveBeenCalled()
         expect(prismaMock.pointTransaction.createMany).not.toHaveBeenCalled()
+    })
+
+    it('должен возвращать преподавателю получателей поинтов для закрываемого задания', async () => {
+        // Дано: TEACHER открывает диалог закрытия группового задания с поинтами
+        authMock.getCurrentUser.mockResolvedValue(TEACHER)
+        prismaMock.task.findUnique.mockResolvedValue({
+            id: 't1',
+            userId: 'other',
+            groupId: 'g1',
+            points: 150,
+            status: 'OPEN',
+        })
+        prismaMock.user.findMany.mockResolvedValue([
+            { id: 's1', name: 'Анна', role: 'STUDENT' },
+            { id: 'h1', name: 'Борис', role: 'HEADMAN' },
+        ])
+
+        // Когда: он запрашивает получателей для задания
+        const result = await getPointRecipientsAction('t1')
+
+        // Тогда: возвращаются участники группы с ролями получателей поинтов
+        expect(result).toEqual({
+            ok: true,
+            recipients: [
+                { id: 's1', name: 'Анна', role: 'STUDENT' },
+                { id: 'h1', name: 'Борис', role: 'HEADMAN' },
+            ],
+        })
+        expect(prismaMock.user.findMany).toHaveBeenCalledWith({
+            where: {
+                groupId: 'g1',
+                role: { in: ['STUDENT', 'HEADMAN'] },
+            },
+            select: { id: true, name: true, role: true },
+            orderBy: { name: 'asc' },
+        })
+    })
+
+    it('не должен отдавать получателей поинтов студенту', async () => {
+        // Дано: студент вызывает действие напрямую
+        authMock.getCurrentUser.mockResolvedValue(USER)
+
+        // Когда: он запрашивает получателей
+        const result = await getPointRecipientsAction('t1')
+
+        // Тогда: сервер отклоняет запрос без обращения к БД
+        expect(result).toEqual({
+            ok: false,
+            formError: 'Только преподаватель или администратор может оценивать поинты',
+        })
+        expect(prismaMock.task.findUnique).not.toHaveBeenCalled()
+    })
+
+    it('не должен отдавать получателей для задания, недоступного для закрытия', async () => {
+        // Дано: TEACHER запрашивает получателей для уже закрытого задания
+        authMock.getCurrentUser.mockResolvedValue(TEACHER)
+        prismaMock.task.findUnique.mockResolvedValue({
+            id: 't1',
+            userId: 'other',
+            groupId: 'g1',
+            points: 150,
+            status: 'CLOSED',
+        })
+
+        // Когда: он запрашивает получателей
+        const result = await getPointRecipientsAction('t1')
+
+        // Тогда: возвращается ошибка, участники группы не читаются
+        expect(result).toEqual({
+            ok: false,
+            formError: 'Задание уже закрыто или недоступно для закрытия',
+        })
+        expect(prismaMock.user.findMany).not.toHaveBeenCalled()
     })
 })

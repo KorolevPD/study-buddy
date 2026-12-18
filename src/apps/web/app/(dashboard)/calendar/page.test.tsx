@@ -35,6 +35,7 @@ vi.mock('@/actions/task', () => ({
     updateTaskAction: vi.fn(),
     updateTaskPeriodAction: vi.fn(),
     deleteTaskAction: vi.fn(),
+    getPointRecipientsAction: vi.fn(),
 }))
 
 import CalendarPage from './page'

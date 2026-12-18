@@ -7,6 +7,7 @@ import {
     TASK_ATTACHMENT_MAX_COUNT,
     TASK_ATTACHMENT_TOTAL_MAX_SIZE_BYTES,
     canChooseTaskGroup,
+    canCloseTaskWithPoints,
     canCreateGroupTask,
     canEditTask,
     canManageTaskPoints,
@@ -22,6 +23,7 @@ import {
     updateTaskSchema,
     validateTaskAttachmentFile,
     validateTaskAttachmentSignature,
+    type PointRecipient,
     type TaskListResult,
     type TaskMutationResult,
     type TaskPointsEstimateResult,
@@ -84,6 +86,11 @@ const TASK_SELECT = {
 /** Результат распознавания текста с изображения до сохранения задания. */
 export type TaskRecognitionResult =
     | { ok: true; text: string; tokensUsed: number; estimated: boolean }
+    | { ok: false; formError: string }
+
+/** Получатели поинтов для диалога закрытия задания (Issue #90). */
+export type PointRecipientsResult =
+    | { ok: true; recipients: PointRecipient[] }
     | { ok: false; formError: string }
 
 interface PreparedAttachment {
@@ -795,6 +802,71 @@ export async function closeTaskAction(input: unknown): Promise<TaskMutationResul
         revalidatePath('/store')
         revalidatePath('/teacher')
         return { ok: true, message: result.message }
+    } catch {
+        return { ok: false, formError: CLOSE_ERROR }
+    }
+}
+
+/**
+ * Участники группы задания, которым можно начислить поинты при закрытии.
+ * Нужны модальному окну задачи, открытому из календаря или дашборда, где
+ * список участников заранее неизвестен.
+ */
+export async function getPointRecipientsAction(taskId: unknown): Promise<PointRecipientsResult> {
+    const user = await getCurrentUser()
+    if (!user) {
+        return { ok: false, formError: AUTH_ERROR }
+    }
+    if (!canManageTaskPoints(user.role)) {
+        return { ok: false, formError: POINTS_ACCESS_ERROR }
+    }
+    if (typeof taskId !== 'string' || taskId.length === 0) {
+        return { ok: false, formError: CLOSE_UNAVAILABLE_ERROR }
+    }
+
+    try {
+        const task = await prisma.task.findUnique({
+            where: { id: taskId },
+            select: {
+                id: true,
+                userId: true,
+                groupId: true,
+                points: true,
+                status: true,
+            },
+        })
+        if (
+            !task ||
+            !canCloseTaskWithPoints(
+                { role: user.role },
+                {
+                    userId: task.userId,
+                    groupId: task.groupId,
+                    points: task.points,
+                    status: task.status,
+                }
+            )
+        ) {
+            return { ok: false, formError: CLOSE_UNAVAILABLE_ERROR }
+        }
+
+        const members = await prisma.user.findMany({
+            where: {
+                groupId: task.groupId,
+                role: { in: [...POINT_RECIPIENT_ROLES] },
+            },
+            select: { id: true, name: true, role: true },
+            orderBy: { name: 'asc' },
+        })
+
+        return {
+            ok: true,
+            recipients: members.map((member) => ({
+                id: member.id,
+                name: member.name,
+                role: member.role === 'HEADMAN' ? 'HEADMAN' : 'STUDENT',
+            })),
+        }
     } catch {
         return { ok: false, formError: CLOSE_ERROR }
     }

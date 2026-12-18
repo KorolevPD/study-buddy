@@ -29,6 +29,7 @@ vi.mock('@/actions/task', () => ({
     createTaskAction: vi.fn(),
     updateTaskAction: updateTaskActionMock,
     deleteTaskAction: deleteTaskActionMock,
+    getPointRecipientsAction: vi.fn(),
 }))
 
 import { UpcomingTasks } from './upcoming-tasks'
@@ -267,6 +268,8 @@ describe('Ближайшие задачи: модальное окно и пер
 
         // Тогда: открыта компактная карточка сведений, а не десктопное окно
         expect(document.querySelector('[data-task-modal]')).toBeNull()
-        expect(screen.getByRole('button', { name: 'Помощь ИИ' })).toBeInTheDocument()
+        expect(
+            screen.getByRole('button', { name: 'Открыть страницу с заданием' })
+        ).toBeInTheDocument()
     })
 })
