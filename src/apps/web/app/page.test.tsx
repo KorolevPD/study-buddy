@@ -76,31 +76,34 @@ describe('Единая страница авторизации /', () => {
         )
     })
 
-    it('должен показывать логотип без искажения и обрезки', async () => {
+    it('должен увеличивать логотип на десктопе и сохранять пропорции', async () => {
         // Дано/Когда: гость открыл страницу авторизации
         render(await renderPage())
 
         // Тогда: логотип занимает доступную ширину, сохраняет пропорции
-        // и не обрезается
+        // и не обрезается; на десктопе ширина доведена до max-w-md
         const logo = screen.getByAltText('Study-Buddy')
         expect(logo).toHaveClass('h-auto', 'w-full', 'object-contain')
         expect(logo).not.toHaveClass('object-cover')
         expect(logo).not.toHaveClass('h-full')
+        expect(screen.getByRole('heading', { name: 'Study-Buddy' })).toHaveClass(
+            'lg:max-w-md'
+        )
     })
 
     it('должен немного увеличивать маскота без искажения пропорций', async () => {
         // Дано/Когда: гость открыл страницу авторизации
         render(await renderPage())
 
-        // Тогда: маскот увеличен относительно прежнего размера, использует
-        // object-contain и не растягивается по ширине/высоте
+        // Тогда: на мобильном и sm размер прежний, на десктопе маскот
+        // примерно в 2 раза крупнее, пропорции сохранены
         const mascot = screen.getByAltText('Маскот Study-Buddy')
         expect(mascot).toHaveClass('object-contain')
         expect(mascot).not.toHaveClass('object-cover')
         expect(mascot).not.toHaveClass('border')
         expect(mascot).not.toHaveClass('ring-1')
         expect(mascot.className).not.toMatch(/\brounded-/)
-        expect(mascot).toHaveClass('w-48', 'sm:w-56', 'h-auto')
+        expect(mascot).toHaveClass('w-48', 'sm:w-56', 'lg:w-[28rem]', 'h-auto')
         expect(mascot).toHaveClass(
             'animate-auth-float',
             'motion-reduce:animate-none'
@@ -112,14 +115,39 @@ describe('Единая страница авторизации /', () => {
         const { container } = render(await renderPage())
         const section = container.querySelector('section')
 
-        // Тогда: сетка выравнивает колонки по высоте, а секция распределяет
-        // маскота, логотип и описание от верхнего края до нижнего
+        // Тогда: сетка выравнивает колонки по высоте, секция сохраняет высоту
+        // карточки, а элементы идут сверху вниз без центрирования группы
         expect(section?.parentElement).toHaveClass('lg:items-stretch')
         expect(section).toHaveClass(
             'lg:h-full',
-            'lg:justify-between',
-            'lg:items-start'
+            'lg:justify-start',
+            'lg:items-start',
+            'lg:gap-0'
         )
+    })
+
+    it('должен выравнивать края логотипа и описания на десктопе', async () => {
+        // Дано/Когда: гость открыл страницу авторизации на десктопе
+        render(await renderPage())
+
+        // Тогда: логотип и описание имеют одинаковую ширину max-w-md,
+        // поэтому их левый и правый края совпадают
+        const heading = screen.getByRole('heading', { name: 'Study-Buddy' })
+        const description = screen.getByText(
+            'Календарь заданий, общий прогресс и ИИ-помощник — учитесь вместе, не теряя мотивации.'
+        )
+        expect(heading).toHaveClass('w-full', 'lg:max-w-md')
+        expect(description).toHaveClass('w-full', 'max-w-md')
+    })
+
+    it('должен сокращать промежутки между элементами на десктопе', async () => {
+        // Дано/Когда: гость открыл страницу авторизации на десктопе
+        render(await renderPage())
+
+        // Тогда: у секции нет растянутых промежутков, а прозрачные поля
+        // логотипа подтянуты отрицательными отступами
+        const heading = screen.getByRole('heading', { name: 'Study-Buddy' })
+        expect(heading).toHaveClass('lg:-my-8')
     })
 
     it('должен сохранять текст описания под логотипом', async () => {
