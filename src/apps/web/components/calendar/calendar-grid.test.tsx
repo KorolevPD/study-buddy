@@ -513,117 +513,34 @@ describe('Десктопный масштаб календаря', () => {
         expect(rowHeightVar(row)).toBe('max(128px, calc((75svh - 36px) / 6))')
     })
 
-    it('должен при 4+ задачах показывать три задачи с ранним дедлайном как обычные отрезки и +N', () => {
-        // Дано: три задачи заканчиваются 4 декабря, ещё две — позже
-        const tasks: CalendarTask[] = [
-            dayTask('early-1', 'Длинное название', '2026-12-04'),
-            dayTask('early-2', 'Ещё одна', '2026-12-04'),
-            dayTask('early-3', 'Третья', '2026-12-04'),
-            {
-                id: 'later-1',
-                title: 'Позже 5',
-                description: null,
-                startDate: '2026-12-04',
-                endDate: '2026-12-05',
-            },
-            {
-                id: 'later-2',
-                title: 'Позже 6',
-                description: null,
-                startDate: '2026-12-04',
-                endDate: '2026-12-06',
-            },
-        ]
+    it('должен растягивать строку недели под шесть пересекающихся дорожек', () => {
+        // Дано: шесть задач на один и тот же день одной недели
+        const tasks = Array.from({ length: 6 }, (_, index) =>
+            dayTask(`stack-${index}`, `Задача ${index}`, '2026-12-04')
+        )
         const { container } = renderGrid(tasks)
 
-        // Когда: читается первая неделя и переполненная ячейка 4 декабря
+        // Когда: читается высота первой недели
         const row = container.querySelector<HTMLElement>('[data-week-row]') as HTMLElement
-        const day = container.querySelector<HTMLElement>('[data-day="2026-12-04"]') as HTMLElement
 
-        // Тогда: три ранние задачи рисуются обычными отрезками, как в не переполненном дне
-        for (const id of ['early-1', 'early-2', 'early-3']) {
-            const segment = row.querySelector<HTMLElement>(`[data-task-id="${id}"]`) as HTMLElement
-            expect(segment).toBeInTheDocument()
-            expect(segment).toHaveClass('h-7')
-            expect(segment).toHaveClass('text-sm')
+        // Тогда: строка выросла под все шесть дорожек и остаётся выше минимума
+        expect(minRowHeight(row)).toBeGreaterThanOrEqual(6 * 36)
+        expect(minRowHeight(row)).toBeGreaterThan(128)
+
+        // Тогда: у каждой задачи своя дорожка
+        const segments = Array.from(row.querySelectorAll<HTMLElement>('[data-task-id]'))
+        expect(segments).toHaveLength(6)
+        expect(new Set(segments.map((segment) => segment.getAttribute('data-lane'))).size).toBe(6)
+
+        // Тогда: дорожки идут с шагом не меньше 36px, отрезки высотой 28px не перекрываются
+        const tops = segments
+            .map((segment) => Number.parseInt(segment.style.top, 10))
+            .sort((left, right) => left - right)
+        for (let index = 1; index < tops.length; index += 1) {
+            const previous = tops[index - 1] ?? 0
+            const current = tops[index] ?? 0
+            expect(current - previous).toBeGreaterThanOrEqual(36)
         }
-
-        // Тогда: две поздние задачи в этой ячейке не рисуются, а снизу стоит +2
-        for (const id of ['later-1', 'later-2']) {
-            const segments = Array.from(
-                row.querySelectorAll<HTMLElement>(`[data-task-id="${id}"]`)
-            )
-            const coversOverflowDay = segments.some((segment) => {
-                const start = Number(segment.getAttribute('data-segment-start'))
-                const end = Number(segment.getAttribute('data-segment-end'))
-                return start <= 4 && end >= 4
-            })
-            expect(coversOverflowDay).toBe(false)
-        }
-        expect(day.querySelector('[data-day-task-more]')).toHaveTextContent('+2')
-        expect(day.querySelector('[data-day-task-preview]')).not.toBeInTheDocument()
-
-        // Тогда: из-за трёх дорожек строка растягивается так же, как для трёх обычных задач
-        expect(minRowHeight(row)).toBe(162)
-    })
-
-    it('должен оставлять пересекающую задачу с самым ранним дедлайном целой на переполненном дне', () => {
-        // Дано: 4 задачи на 4 декабря заканчиваются позже, а пересекающая заканчивается 4 декабря
-        const dayTasks: CalendarTask[] = Array.from({ length: 4 }, (_, index) => ({
-            id: `many-${index}`,
-            title: `Задача ${index}`,
-            description: null,
-            startDate: '2026-12-04',
-            endDate: '2026-12-05',
-        }))
-        const earlyCrossing: CalendarTask = {
-            id: 'early-crossing',
-            title: 'Ранний дедлайн',
-            description: null,
-            startDate: '2026-12-02',
-            endDate: '2026-12-04',
-        }
-        const { container } = renderGrid([...dayTasks, earlyCrossing])
-
-        // Когда: читаются отрезки пересекающей задачи
-        const segments = Array.from(
-            container.querySelectorAll<HTMLElement>('[data-task-id="early-crossing"]')
-        )
-
-        // Тогда: она не разрезается и видна на 4 декабря как обычная задача
-        expect(segments).toHaveLength(1)
-        expect(segments[0]).toHaveAttribute('data-segment-start', '2')
-        expect(segments[0]).toHaveAttribute('data-segment-end', '4')
-    })
-
-    it('должен скрывать пересекающую день 4+ задач задачу и показывать её со следующей ячейки', () => {
-        // Дано: 4 задачи делают 4 декабря днём-счётчиком, а задача-диапазон пересекает его
-        const dayTasks = Array.from({ length: 4 }, (_, index) =>
-            dayTask(`many-${index}`, `Задача ${index}`, '2026-12-04')
-        )
-        const crossing: CalendarTask = {
-            id: 'crossing',
-            title: 'Диапазон',
-            description: null,
-            startDate: '2026-12-02',
-            endDate: '2026-12-06',
-        }
-        const { container } = renderGrid([...dayTasks, crossing])
-
-        // Когда: читаются отрезки задачи-диапазона в первой неделе
-        const segments = Array.from(
-            container.querySelectorAll<HTMLElement>('[data-task-id="crossing"]')
-        )
-
-        // Тогда: на 4 декабря отрезка нет — задача разрезана вокруг переполненной ячейки
-        expect(segments).toHaveLength(2)
-        expect(segments[0]).toHaveAttribute('data-segment-start', '2')
-        expect(segments[0]).toHaveAttribute('data-segment-end', '3')
-        expect(segments[1]).toHaveAttribute('data-segment-start', '5')
-        expect(segments[1]).toHaveAttribute('data-segment-end', '6')
-
-        // Тогда: название снова видно со следующей ячейки (5 декабря)
-        expect(screen.getAllByTitle('Диапазон')).toHaveLength(2)
     })
 
     it('должен делать отрезок задачи высотой 28px со шрифтом названия 14px', () => {

@@ -8,8 +8,7 @@ export interface TaskDateRange {
 
 /**
  * Сколько задач показывать прямо в ячейке дня на десктопе.
- * Если задач больше, остаются только самые ранние по дедлайну, а снизу
- * выводится `+N` с количеством скрытых задач.
+ * Если задач больше, вместо списка выводится компактный счётчик.
  */
 export const MAX_VISIBLE_DAY_TASKS = 3
 
@@ -104,27 +103,6 @@ export function compareTasksByPriority(
 }
 
 /**
- * Задачи переполненного дня для показа в ячейке: сначала с самым ранним
- * дедлайном (`endDate`), при равенстве — в обычном порядке приоритета.
- */
-export function getOverflowPreviewTasks(
-    tasks: readonly CalendarTask[],
-    todayIso: string,
-    limit: number = MAX_VISIBLE_DAY_TASKS
-): CalendarTask[] {
-    return [...tasks]
-        .sort(
-            (a, b) =>
-                a.endDate.localeCompare(b.endDate) ||
-                compareTasksByPriority(a, b, todayIso)
-        )
-        .slice(0, limit)
-}
-
-/** Скрытые задачи по дням недели: день → id задач, не рисуемых в этой ячейке. */
-export type HiddenTasksByDay = ReadonlyMap<string, ReadonlySet<string>>
-
-/**
  * Раскладывает задачи недели по дорожкам (lanes) так, чтобы пересекающиеся
  * по дням отрезки не накладывались друг на друга. Задача, выходящая за границы
  * недели, обрезается по её краю.
@@ -137,8 +115,7 @@ export type HiddenTasksByDay = ReadonlyMap<string, ReadonlySet<string>>
 export function layoutWeek(
     week: readonly string[],
     tasks: readonly CalendarTask[],
-    todayIso: string,
-    hiddenTasksByDay: HiddenTasksByDay = new Map()
+    todayIso: string
 ): WeekLayout {
     if (week.length === 0) return { segments: [], laneCount: 0 }
 
@@ -148,42 +125,22 @@ export function layoutWeek(
 
     const candidates = tasks
         .filter((task) => task.startDate <= weekEnd && task.endDate >= weekStart)
-        .sort((a, b) => compareTasksByPriority(a, b, todayIso))
-        .flatMap((task) => {
-            const fullStartCol =
-                task.startDate < weekStart ? 0 : week.indexOf(task.startDate)
-            const fullEndCol =
-                task.endDate > weekEnd ? week.length - 1 : week.indexOf(task.endDate)
-            if (fullStartCol < 0 || fullEndCol < 0 || fullStartCol > fullEndCol) return []
-
-            // В переполненной ячейке показываются только самые ранние по
-            // дедлайну задачи. Остальные пересекающие её задачи разрезаются
-            // и не рисуются в этой ячейке, но остаются на соседних днях.
-            const runs: Array<{ startCol: number; endCol: number }> = []
-            let runStart: number | null = null
-            for (let col = fullStartCol; col <= fullEndCol; col += 1) {
-                const day = week[col]
-                const hidden =
-                    day !== undefined && (hiddenTasksByDay.get(day)?.has(task.id) ?? false)
-                if (!hidden) {
-                    if (runStart === null) runStart = col
-                } else if (runStart !== null) {
-                    runs.push({ startCol: runStart, endCol: col - 1 })
-                    runStart = null
-                }
-            }
-            if (runStart !== null) {
-                runs.push({ startCol: runStart, endCol: fullEndCol })
-            }
-
-            return runs.map((run) => ({
+        .map((task) => {
+            const startCol = task.startDate < weekStart ? 0 : week.indexOf(task.startDate)
+            const endCol = task.endDate > weekEnd ? week.length - 1 : week.indexOf(task.endDate)
+            return {
                 task,
-                startCol: run.startCol,
-                endCol: run.endCol,
-                continuesBefore: task.startDate < weekStart || run.startCol > fullStartCol,
-                continuesAfter: task.endDate > weekEnd || run.endCol < fullEndCol,
-            }))
+                startCol,
+                endCol,
+                continuesBefore: task.startDate < weekStart,
+                continuesAfter: task.endDate > weekEnd,
+            }
         })
+        .filter(
+            (segment) =>
+                segment.startCol >= 0 && segment.endCol >= 0 && segment.startCol <= segment.endCol
+        )
+        .sort((a, b) => compareTasksByPriority(a.task, b.task, todayIso))
 
     const laneEnds: number[] = []
     const segments: WeekSegment[] = candidates.map((segment) => {

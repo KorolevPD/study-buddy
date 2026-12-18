@@ -326,46 +326,6 @@ describe('Перетаскивание задачи на календаре', ()
         )
         rectSpy.mockRestore()
     })
-
-    it('должен перетаскивать одну и ту же задачу несколько раз подряд', async () => {
-        // Дано: задача на 4 декабря, перенос сохраняется на сервере
-        const task = {
-            id: 't1',
-            title: 'Одна задача',
-            description: null,
-            startDate: '2026-12-04',
-            endDate: '2026-12-04',
-        }
-        updateTaskPeriodAction.mockImplementation(
-            async (input: { id: string; startDate: string; endDate: string }) => ({
-                ok: true as const,
-                task: { ...task, startDate: input.startDate, endDate: input.endDate },
-            })
-        )
-        const rectSpy = vi
-            .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-            .mockReturnValue({ width: 700, left: 0 } as DOMRect)
-        renderView({ initialTasks: [task] })
-
-        // Когда: студент перетаскивает задачу на 2 дня вправо, затем ещё на 1 влево
-        const firstChip = screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' })
-        fireEvent.pointerDown(firstChip, { button: 0, clientX: 100 })
-        fireEvent.pointerUp(firstChip, { clientX: 300 })
-        await waitFor(() => expect(updateTaskPeriodAction).toHaveBeenCalledTimes(1))
-
-        const movedChip = screen.getByRole('button', { name: 'Открыть задачу «Одна задача»' })
-        fireEvent.pointerDown(movedChip, { button: 0, clientX: 600 })
-        fireEvent.pointerUp(movedChip, { clientX: 500 })
-
-        // Тогда: второй перенос тоже отправляет новые даты
-        await waitFor(() => expect(updateTaskPeriodAction).toHaveBeenCalledTimes(2))
-        expect(updateTaskPeriodAction).toHaveBeenLastCalledWith({
-            id: 't1',
-            startDate: '2026-12-05',
-            endDate: '2026-12-05',
-        })
-        rectSpy.mockRestore()
-    })
 })
 
 describe('Порядок задач по приоритету', () => {

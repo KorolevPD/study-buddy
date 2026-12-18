@@ -18,10 +18,8 @@ import { Card } from '@workspace/ui/components/card'
 import { cn } from '@workspace/ui/lib/utils'
 import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
 import {
-    getOverflowPreviewTasks,
     getTasksForDay,
     layoutWeek,
-    MAX_VISIBLE_DAY_TASKS,
     resizeTaskEndDate,
     resizeTaskStartDate,
     type TaskDateRange,
@@ -248,12 +246,7 @@ function TaskSegment({
         const moved =
             Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > DRAG_THRESHOLD
         const targetDay = getDayUnderPointer(drag.rowEl, event.clientX, event.clientY)
-        const target = event.currentTarget
         resetDrag()
-        // Явно отпускаем захват, чтобы следующий жест снова начинался с этой карточки.
-        if (target.hasPointerCapture?.(event.pointerId)) {
-            target.releasePointerCapture(event.pointerId)
-        }
 
         // Любое перетаскивание (даже без смены даты) не должно открывать карточку.
         if (moved) suppressClickRef.current = true
@@ -322,7 +315,7 @@ function TaskSegment({
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDrag}
                 onPointerCancel={resetDrag}
-                className="absolute inset-0 cursor-grab touch-none rounded-md select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing"
+                className="absolute inset-0 cursor-grab rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing"
             />
             <span className="pointer-events-none relative z-10 flex min-w-0 items-center gap-1">
                 {baseTask.groupId ? (
@@ -439,31 +432,7 @@ export function CalendarGrid({
             </div>
 
             {grid.weeks.map((week) => {
-                const dayTasksByIso = new Map(
-                    week.map((iso) => [iso, getTasksForDay(displayTasks, iso, todayIso)])
-                )
-                // В переполненном дне оставляем в сетке только три задачи
-                // с самым ранним дедлайном, остальные скрываем в этой ячейке.
-                const hiddenTasksByDay = new Map<string, Set<string>>()
-                const overflowHiddenCount = new Map<string, number>()
-                for (const iso of week) {
-                    const dayTasks = dayTasksByIso.get(iso) ?? []
-                    if (dayTasks.length <= MAX_VISIBLE_DAY_TASKS) continue
-                    const previewTasks = getOverflowPreviewTasks(dayTasks, todayIso)
-                    const previewIds = new Set(previewTasks.map((task) => task.id))
-                    const hiddenTasks = dayTasks.filter((task) => !previewIds.has(task.id))
-                    hiddenTasksByDay.set(
-                        iso,
-                        new Set(hiddenTasks.map((task) => task.id))
-                    )
-                    overflowHiddenCount.set(iso, hiddenTasks.length)
-                }
-                const { segments, laneCount } = layoutWeek(
-                    week,
-                    displayTasks,
-                    todayIso,
-                    hiddenTasksByDay
-                )
+                const { segments, laneCount } = layoutWeek(week, displayTasks, todayIso)
                 const rowHeight = Math.max(
                     MIN_ROW_HEIGHT,
                     WEEK_HEADER_HEIGHT + Math.max(1, laneCount) * LANE_HEIGHT + 10
@@ -487,9 +456,8 @@ export function CalendarGrid({
                                 const outside = !isDateInMonth(iso, year, month)
                                 const today = iso === todayIso
                                 const selected = iso === selectedDate
-                                const dayTasks = dayTasksByIso.get(iso) ?? []
-                                const overflow = overflowHiddenCount.has(iso)
-                                const hiddenTaskCount = overflowHiddenCount.get(iso) ?? 0
+                                const dayTasks = getTasksForDay(displayTasks, iso, todayIso)
+                                const overflow = dayTasks.length >= 4
 
                                 return (
                                     <div
@@ -576,16 +544,6 @@ export function CalendarGrid({
                                                 })
                                             )}
                                         </div>
-
-                                        {/* Десктоп: +N скрытых задач внизу переполненной ячейки. */}
-                                        {overflow ? (
-                                            <span
-                                                data-day-task-more
-                                                className="absolute right-1 bottom-0.5 z-20 hidden rounded bg-background/80 px-1 text-xs leading-4 font-medium text-muted-foreground md:inline-flex"
-                                            >
-                                                +{hiddenTaskCount}
-                                            </span>
-                                        ) : null}
                                     </div>
                                 )
                             })}
@@ -603,7 +561,7 @@ export function CalendarGrid({
                                 )
                                 return (
                                     <TaskSegment
-                                        key={`${segment.task.id}-${week[0]}-${segment.startCol}-${segment.endCol}`}
+                                        key={`${segment.task.id}-${week[0]}`}
                                         segment={segment}
                                         baseTask={baseTask}
                                         anchorIso={week[segment.startCol] ?? baseTask.startDate}
