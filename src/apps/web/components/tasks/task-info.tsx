@@ -28,6 +28,8 @@ export interface TaskInfoProps {
     onCloseTask?: () => void
     /** Текст кнопки закрытия задания. По умолчанию «Закрыть задание». */
     closeTaskLabel?: string
+    /** Скрыть встроенные иконки действий, если родитель рендерит их отдельно. */
+    hideActions?: boolean
 }
 
 /**
@@ -47,17 +49,19 @@ export function TaskInfo({
     className,
     onCloseTask,
     closeTaskLabel = 'Закрыть задание',
+    hideActions = false,
 }: TaskInfoProps) {
     // Групповое задание читают все студенты группы, но менять его могут
     // только автор, TEACHER и ADMIN (Issue #59).
     const canEdit = task.canEdit !== false
+    const showActions = canEdit && !hideActions
 
     return (
         <div
             data-slot="task-info"
             className={cn('relative flex h-full min-h-0 flex-col gap-4', className)}
         >
-            {canEdit ? (
+            {showActions ? (
                 <div className="absolute end-0 top-0 z-10 flex gap-1">
                     <IconActionButton
                         label="Редактировать"
@@ -72,7 +76,7 @@ export function TaskInfo({
                 </div>
             ) : null}
 
-            <header className="flex flex-col gap-1.5 pe-20">
+            <header className={cn('flex flex-col gap-1.5', showActions && 'pe-20')}>
                 {title ?? (
                     <h1 className="break-words font-heading text-xl font-semibold tracking-tight">
                         {task.title}

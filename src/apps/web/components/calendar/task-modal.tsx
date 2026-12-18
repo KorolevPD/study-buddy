@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CalendarTask } from '@workspace/lib'
+import { RiDeleteBin6Line, RiEditLine } from '@remixicon/react'
 import { RiArrowLeftLine, RiCloseLine, RiExternalLinkLine } from '@remixicon/react'
 import { Button } from '@workspace/ui/components/button'
 import {
@@ -17,6 +18,7 @@ import { IconActionButton } from '../common/icon-action-button'
 import { WINDOW_SURFACE_CLASS, WindowGlow } from '../common/window-glow'
 import { CloseTaskDialog } from '../tasks/close-task-dialog'
 import { TaskInfo } from '../tasks/task-info'
+import { useIsDesktop } from '@/lib/use-media-query'
 import { DeleteTaskDialog } from './task-delete-dialog'
 import { TaskForm } from './task-form'
 
@@ -57,10 +59,12 @@ export function TaskModal({
     onDeleted,
 }: TaskModalProps) {
     const router = useRouter()
+    const isDesktop = useIsDesktop()
     const [task, setTask] = useState(initialTask)
     const [isEditing, setIsEditing] = useState(false)
     const [isDeleting, setIsDeleting] = useState(false)
     const [isClosingTask, setIsClosingTask] = useState(false)
+    const canEdit = task.canEdit !== false
 
     function handleSaved(saved: CalendarTask) {
         setTask(saved)
@@ -89,7 +93,7 @@ export function TaskModal({
             >
                 <DialogContent
                     data-task-modal
-                    className="gap-0 overflow-y-visible border-0 bg-transparent p-0 shadow-none sm:h-[85vh] sm:w-[75vw] sm:max-w-[75vw] sm:p-0"
+                    className="h-[85svh] max-h-[85svh] gap-0 overflow-y-visible border-0 bg-transparent p-0 shadow-none sm:h-[85vh] sm:max-h-[85vh] sm:w-[75vw] sm:max-w-[75vw] sm:p-0"
                 >
                     <WindowGlow />
 
@@ -100,22 +104,54 @@ export function TaskModal({
                             'flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl bg-background'
                         )}
                     >
-                        <div className="absolute end-3 top-3 z-10 flex gap-1">
-                            <IconActionButton
-                                label="Открыть страницу"
-                                icon={<RiExternalLinkLine aria-hidden="true" />}
-                                onClick={handleOpenPage}
-                            />
-                            <IconActionButton
-                                label="Закрыть окно задачи"
-                                icon={<RiCloseLine aria-hidden="true" />}
-                                onClick={onClose}
-                            />
-                        </div>
+                        {isDesktop ? (
+                            <div className="absolute end-3 top-3 z-10 flex gap-1">
+                                <IconActionButton
+                                    label="Открыть страницу"
+                                    icon={<RiExternalLinkLine aria-hidden="true" />}
+                                    onClick={handleOpenPage}
+                                />
+                                <IconActionButton
+                                    label="Закрыть окно задачи"
+                                    icon={<RiCloseLine aria-hidden="true" />}
+                                    onClick={onClose}
+                                />
+                            </div>
+                        ) : (
+                            <div
+                                data-testid="task-modal-mobile-actions"
+                                className="flex shrink-0 items-center justify-end gap-1 border-b p-3"
+                            >
+                                {canEdit && !isEditing ? (
+                                    <IconActionButton
+                                        label="Редактировать"
+                                        icon={<RiEditLine aria-hidden="true" />}
+                                        onClick={() => setIsEditing(true)}
+                                    />
+                                ) : null}
+                                <IconActionButton
+                                    label="Открыть страницу"
+                                    icon={<RiExternalLinkLine aria-hidden="true" />}
+                                    onClick={handleOpenPage}
+                                />
+                                {canEdit && !isEditing ? (
+                                    <IconActionButton
+                                        label="Удалить"
+                                        icon={<RiDeleteBin6Line aria-hidden="true" />}
+                                        onClick={() => setIsDeleting(true)}
+                                    />
+                                ) : null}
+                                <IconActionButton
+                                    label="Закрыть окно задачи"
+                                    icon={<RiCloseLine aria-hidden="true" />}
+                                    onClick={onClose}
+                                />
+                            </div>
+                        )}
 
                         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
                             {/* Левая колонка: информация о задаче и команды либо форма редактирования. */}
-                            <div className="flex min-h-0 flex-col gap-3 border-b p-4 md:w-[28%] md:min-w-0 md:overflow-y-auto md:border-b-0 md:border-r md:p-6">
+                            <div className="flex min-h-0 max-h-[45%] shrink-0 flex-col gap-3 overflow-y-auto border-b p-4 md:max-h-none md:w-[28%] md:min-w-0 md:shrink md:overflow-y-auto md:border-b-0 md:border-r md:p-6">
                                 {isEditing ? (
                                     <>
                                         <Button
@@ -159,6 +195,7 @@ export function TaskModal({
                                                 : undefined
                                         }
                                         closeTaskLabel="Закрыть задачу"
+                                        hideActions={!isDesktop}
                                     />
                                 )}
                             </div>

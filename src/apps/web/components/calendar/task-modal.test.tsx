@@ -8,15 +8,18 @@ const {
     updateTaskActionMock,
     closeTaskActionMock,
     getPointRecipientsActionMock,
+    isDesktopMock,
 } = vi.hoisted(() => ({
     routerMock: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() },
     deleteTaskActionMock: vi.fn(),
     updateTaskActionMock: vi.fn(),
     closeTaskActionMock: vi.fn(),
     getPointRecipientsActionMock: vi.fn(),
+    isDesktopMock: vi.fn(() => true),
 }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => routerMock }))
+vi.mock('@/lib/use-media-query', () => ({ useIsDesktop: () => isDesktopMock() }))
 
 vi.mock('next/image', () => ({
     default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
@@ -79,6 +82,7 @@ function renderModal(task: CalendarTask = TASK) {
 
 beforeEach(() => {
     vi.clearAllMocks()
+    isDesktopMock.mockReturnValue(true)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(emptyHistory()))
 })
 
@@ -245,6 +249,29 @@ describe('Единое модальное окно задачи', () => {
         expect(
             openPage.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING
         ).toBeTruthy()
+    })
+
+    it('должен на мобильном показывать действия сверху в заданном порядке, а название — снизу', async () => {
+        // Дано: модальное окно открыто на мобильном
+        isDesktopMock.mockReturnValue(false)
+        renderModal()
+        await screen.findByText('Пока нет сообщений')
+
+        // Тогда: четыре действия стоят в заданном порядке, а заголовок ниже них
+        const edit = screen.getByRole('button', { name: 'Редактировать' })
+        const openPage = screen.getByRole('button', { name: 'Открыть страницу' })
+        const remove = screen.getByRole('button', { name: 'Удалить' })
+        const close = screen.getByRole('button', { name: 'Закрыть окно задачи' })
+        const title = screen.getByRole('heading', { name: 'Контрольная работа' })
+
+        expect(screen.getByTestId('task-modal-mobile-actions')).toContainElement(edit)
+        expect(edit.compareDocumentPosition(openPage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(openPage.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(remove.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(close.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(screen.getAllByRole('button', { name: 'Редактировать' })).toHaveLength(1)
+        expect(screen.getAllByRole('button', { name: 'Удалить' })).toHaveLength(1)
+        expect(document.querySelector('[data-task-modal]')?.className).toContain('h-[85svh]')
     })
 
     it('должен показывать всплывающую подсказку с названием действия у кнопки-иконки', async () => {
