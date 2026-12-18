@@ -491,3 +491,81 @@ describe('Магазин: смена статуса на «Получен»', ()
         expect(await within(promo).findByText('Товар уже получен')).toBeInTheDocument()
     })
 })
+
+describe('Магазин: заголовок раздела', () => {
+    it('должен показывать заголовок «Каталог» в обычном регистре по центру карточки', () => {
+        // Дано/Когда: открыт каталог
+        renderCatalog(0)
+
+        // Тогда: заголовок — «Каталог» обычным регистром, а не заглавными буквами
+        const heading = screen.getByRole('heading', { name: 'Каталог' })
+        expect(heading).toBeInTheDocument()
+        expect(screen.queryByText('КАТАЛОГ')).toBeNull()
+
+        // Тогда: заголовок выровнен по центру карточки
+        expect(heading).toHaveClass('text-center')
+    })
+
+    it('должен показывать заголовок «Полученные товары» в обычном регистре после переключения', () => {
+        // Дано: открыт каталог
+        renderCatalog(0)
+
+        // Когда: студент открывает раздел «Полученные товары»
+        fireEvent.click(screen.getByRole('button', { name: 'Полученные товары' }))
+
+        // Тогда: заголовок — «Полученные товары» обычным регистром, а не заглавными
+        const heading = screen.getByRole('heading', { name: 'Полученные товары' })
+        expect(heading).toBeInTheDocument()
+        expect(screen.queryByText('ПОЛУЧЕННЫЕ ТОВАРЫ')).toBeNull()
+
+        // Тогда: заголовок выровнен по центру карточки
+        expect(heading).toHaveClass('text-center')
+    })
+
+    it('должен набирать заголовок шрифтом разделов без избыточного межбуквенного интервала', () => {
+        // Дано/Когда: открыт каталог
+        renderCatalog(0)
+
+        // Тогда: заголовок — стандартным шрифтом заголовков разделов (font-heading),
+        // как в остальных разделах сайта
+        const heading = screen.getByRole('heading', { name: 'Каталог' })
+        expect(heading).toHaveClass('font-heading')
+
+        // Тогда: избыточный межбуквенный интервал убран
+        expect(heading).not.toHaveClass('tracking-[0.35em]')
+        expect(heading).toHaveClass('tracking-tight')
+    })
+
+    it('должен центрировать заголовок независимо от положения кнопки переключения', () => {
+        // Дано/Когда: открыт каталог
+        renderCatalog(0)
+
+        // Тогда: шапка построена на симметричных колонках — заголовок стоит по центру
+        // всей карточки, а не в колонке, зависящей от ширины кнопки
+        const header = screen.getByTestId('store-catalog-header')
+        expect(header).toHaveClass('sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]')
+
+        // Тогда: кнопка и заголовок — соседи в шапке, кнопка прижата к левому краю
+        const button = screen.getByRole('button', { name: 'Полученные товары' })
+        expect(header).toContainElement(button)
+        expect(button).toHaveClass('self-start')
+    })
+
+    it('не должен менять текст и расположение кнопки переключения', () => {
+        // Дано/Когда: открыт каталог
+        renderCatalog(0)
+
+        // Тогда: кнопка переключения осталась в шапке и с прежним текстом
+        const header = screen.getByTestId('store-catalog-header')
+        const button = within(header).getByRole('button', { name: 'Полученные товары' })
+        expect(button).toBeInTheDocument()
+
+        // Когда: студент переключает раздел
+        fireEvent.click(button)
+
+        // Тогда: текст кнопки сменился на «В каталог», как и прежде
+        expect(
+            within(header).getByRole('button', { name: 'В каталог' })
+        ).toBeInTheDocument()
+    })
+})
