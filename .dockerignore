@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/.next
+**/.turbo
+**/coverage
+**/dist
+presentations
+.opencode
+
+# Секреты не должны попадать в образ
+.env
+.env.*
+!.env.example

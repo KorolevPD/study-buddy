@@ -8,6 +8,7 @@
         "db:generate": "prisma generate",
         "db:push": "prisma db push",
         "db:migrate": "prisma migrate dev",
+        "db:seed": "node prisma/seed-admin.mjs",
         "db:studio": "prisma studio",
         "lint": "eslint .",
         "typecheck": "tsc --noEmit"
@@ -16,6 +17,7 @@
         "@prisma/client": "^5.22.0"
     },
     "devDependencies": {
+        "@types/node": "^20.19.43",
         "prisma": "^5.22.0",
         "typescript": "^5.0.0"
     }

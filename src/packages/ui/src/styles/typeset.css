@@ -1,0 +1,54 @@
+/*
+ * Типографика для markdown-контента ИИ-помощника.
+ *
+ * Streamdown задаёт собственные utility-классы, поэтому здесь только то, что
+ * должно вести себя одинаково в светлой/тёмной теме и на мобильном:
+ * переносы, прокрутка формул и таблиц, стабильные отступы.
+ */
+.typeset {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.typeset :where(p, ul, ol, blockquote, table, pre):first-child {
+    margin-top: 0;
+}
+
+.typeset :where(p, ul, ol, blockquote, table, pre):last-child {
+    margin-bottom: 0;
+}
+
+.typeset :where(pre, table, .katex-display) {
+    max-width: 100%;
+}
+
+.typeset :where(pre, table) {
+    overflow-x: auto;
+}
+
+.typeset .katex-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: 0.25rem;
+}
+
+.typeset .katex {
+    font-size: 1em;
+    overflow-wrap: normal;
+}
+
+.typeset table {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    border-collapse: collapse;
+}
+
+.typeset :where(th, td) {
+    border: 1px solid var(--border);
+}
+
+.typeset img {
+    max-width: 100%;
+    height: auto;
+}

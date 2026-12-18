@@ -1,11 +1,15 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./typeset.css";
 
 @custom-variant dark (&:is(.dark *));
 @source "../../../apps/**/*.{ts,tsx}";
 @source "../../../components/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
+@source "../../../../node_modules/streamdown/dist/*.js";
+@source "../../../../node_modules/@streamdown/math/dist/*.js";
+@source "../../../../node_modules/@streamdown/code/dist/*.js";
 
 :root {
     --background: oklch(1 0 0);
@@ -32,13 +36,14 @@
     --chart-4: oklch(0.555 0.163 48.998);
     --chart-5: oklch(0.473 0.137 46.201);
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0.001 106.423);
+    /* Боковая панель темнее фона (Issue #67): светло-серая, а не почти белая. */
+    --sidebar: oklch(0.93 0.006 106.423);
     --sidebar-foreground: oklch(0.147 0.004 49.25);
     --sidebar-primary: oklch(0.648 0.2 131.684);
     --sidebar-primary-foreground: oklch(0.986 0.031 120.757);
-    --sidebar-accent: oklch(0.97 0.001 106.424);
+    --sidebar-accent: oklch(0.885 0.008 106.424);
     --sidebar-accent-foreground: oklch(0.216 0.006 56.043);
-    --sidebar-border: oklch(0.923 0.003 48.717);
+    --sidebar-border: oklch(0.87 0.004 48.717);
     --sidebar-ring: oklch(0.709 0.01 56.259);
 }
 
@@ -66,11 +71,12 @@
     --chart-3: oklch(0.666 0.179 58.318);
     --chart-4: oklch(0.555 0.163 48.998);
     --chart-5: oklch(0.473 0.137 46.201);
-    --sidebar: oklch(0.216 0.006 56.043);
+    /* Боковая панель темнее фона (Issue #67): глубже прежнего значения. */
+    --sidebar: oklch(0.175 0.006 56.043);
     --sidebar-foreground: oklch(0.985 0.001 106.423);
     --sidebar-primary: oklch(0.768 0.233 130.85);
     --sidebar-primary-foreground: oklch(0.274 0.072 132.109);
-    --sidebar-accent: oklch(0.268 0.007 34.298);
+    --sidebar-accent: oklch(0.235 0.007 34.298);
     --sidebar-accent-foreground: oklch(0.985 0.001 106.423);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.553 0.013 58.071);
@@ -117,6 +123,61 @@
     --color-sidebar-ring: var(--sidebar-ring);
     --font-sans: var(--font-sans);
     --font-heading: var(--font-heading);
+}
+
+/*
+ * Анимации страницы авторизации (Issue #32).
+ * Отключаются через `motion-reduce:animate-none` при `prefers-reduced-motion: reduce`.
+ */
+@theme {
+    --animate-auth-card-in: auth-card-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    --animate-auth-float: auth-float 6s ease-in-out infinite;
+    --animate-auth-spark: auth-spark 3.2s ease-in-out infinite;
+    --animate-auth-panel-in: auth-panel-in 0.3s ease-out both;
+}
+
+@keyframes auth-card-in {
+    from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes auth-float {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-12px);
+    }
+}
+
+@keyframes auth-spark {
+    0%,
+    100% {
+        opacity: 0;
+        transform: scale(0.6);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes auth-panel-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 @layer base {

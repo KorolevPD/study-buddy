@@ -1,0 +1,99 @@
+name: study-buddy
+
+# Общие настройки образа для app и migrate: собираем один образ,
+# второй сервис переиспользует его.
+x-app: &app
+  image: study-buddy:local
+  build:
+    context: .
+    dockerfile: Dockerfile
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-study_buddy}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-study_buddy}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Одноразовый сервис: применяет миграции и завершается.
+  migrate:
+    <<: *app
+    command:
+      [
+        "npx",
+        "prisma",
+        "migrate",
+        "deploy",
+        "--schema",
+        "packages/db/prisma/schema.prisma",
+      ]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-study_buddy}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # Одноразовый сервис: создаёт стартового администратора, если админов ещё нет.
+  # Повторный запуск безопасен: при наличии ADMIN ничего не меняется.
+  seed:
+    <<: *app
+    command: ["node", "packages/db/prisma/seed-admin.mjs"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-study_buddy}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@admin.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  app:
+    <<: *app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    # Российский корневой сертификат для TLS GigaChat (см. certs/README.md).
+    volumes:
+      - ./certs:/app/certs:ro
+    # Прокидываем переменные из корневого .env в контейнер: ключи ИИ (AI_PROVIDER,
+    # GIGACHAT_*, ROUTERAI_*) и лимиты AI_*.
+    # Значения из блока environment ниже имеют приоритет над env_file.
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-study_buddy}
+      # Для локального запуска. В production задайте свой секрет (16+ символов).
+      AUTH_SECRET: ${AUTH_SECRET:-dev-only-insecure-secret-change-me}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      # Node читает этот файл только при старте процесса. Путь — внутри контейнера.
+      NODE_EXTRA_CA_CERTS: /app/certs/russian_trusted_root_ca.pem
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      seed:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:

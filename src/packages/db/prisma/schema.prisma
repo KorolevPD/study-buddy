@@ -1,0 +1,316 @@
+// Схема базы данных Study-Buddy.
+// Заполняется по мере задач: сейчас реализованы пользователи и токены сброса пароля.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  HEADMAN
+  STUDENT
+}
+
+enum AIMessageRole {
+  USER
+  ASSISTANT
+}
+
+// Вид запроса, учитываемого в дневном лимите токенов (Issue #59).
+// CHAT — ответы чата (токены пишутся в AIMessage), RECOGNITION — распознавание
+// текста с изображения при создании/редактировании задания.
+enum AIUsageKind {
+  CHAT
+  RECOGNITION
+  POINTS_ESTIMATE
+}
+
+// Статус задания (Issue #81): OPEN — задание активно, CLOSED — закрыто
+// преподавателем/администратором с начислением поинтов группе.
+enum TaskStatus {
+  OPEN
+  CLOSED
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String
+  name          String
+  role          Role     @default(STUDENT)
+  // Аватар хранится в БД (Issue #56): байты, MIME-тип и версия для URL.
+  avatarData      Bytes?
+  avatarMimeType  String?
+  avatarUpdatedAt DateTime?
+  groupId       String?
+  programId     String?
+  pointsBalance Int      @default(0)
+  mustChangePassword Boolean @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  passwordResetTokens PasswordResetToken[]
+  tasks               Task[]
+  aiChats             AIChat[]
+  aiUsageLogs         AIUsageLog[]
+  pointTransactions   PointTransaction[]
+  redemptions         Redemption[]
+  group               Group?               @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  program             StudyProgram?        @relation(fields: [programId], references: [id], onDelete: SetNull)
+
+  @@index([groupId])
+  @@index([programId])
+}
+
+// Учебная группа (Issue #58). Список заводит администратор, студент выбирает
+// свою группу в профиле. Удаление группы не удаляет студентов: FK сбрасывает
+// User.groupId в null (onDelete: SetNull).
+model Group {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users User[]
+}
+
+// Образовательная программа УрФУ, загруженная из каталога (Issue #54).
+// Уникальный ключ — id программы на сайте УрФУ (urfuId): код направления не уникален.
+model StudyProgram {
+  id            String   @id @default(cuid())
+  urfuId        String   @unique
+  directionCode String
+  programName   String
+  directionName String
+  year          Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  documents ProgramDocument[]
+  users     User[]
+
+  @@index([directionCode])
+  @@index([year])
+}
+
+// Документ программы: PDF, скачанный со страницы документов УрФУ и сохранённый в БД.
+// Уникальность — по паре «программа + путь источника»: повторное скачивание перезаписывает запись.
+// `data` = null у записей, созданных до Issue #56: такие файлы нужно скачать заново.
+// `year` — год программы, с которой скачан документ (для RAG, Issue #69).
+// `indexHash`/`indexedAt` — хеш PDF и время последней успешной индексации: нужны,
+// чтобы повторное скачивание не переиндексировало неизменившиеся файлы.
+model ProgramDocument {
+  id          String       @id @default(cuid())
+  programId   String
+  program     StudyProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  title       String
+  sourcePath  String
+  year        Int?
+  sizeBytes   Int?
+  data        Bytes?
+  indexHash   String?
+  indexedAt   DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  chunks      ProgramDocumentChunk[]
+
+  @@unique([programId, sourcePath])
+  @@index([programId])
+  @@index([programId, year])
+}
+
+// Фрагмент текста PDF документа программы с векторным представлением (Issue #69).
+// Вектор хранится в PostgreSQL (`double precision[]`), поиск по косинусной
+// близости выполняется в приложении для фрагментов одной программы и года:
+// отдельное векторное хранилище и Redis не используются (см. AGENTS.md).
+model ProgramDocumentChunk {
+  id         String          @id @default(cuid())
+  documentId String
+  document   ProgramDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkIndex Int
+  content    String
+  embedding  Float[]
+  createdAt  DateTime        @default(now())
+
+  @@unique([documentId, chunkIndex])
+  @@index([documentId])
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Групповое задание (Issue #59): null — личная задача, иначе id группы
+  // (Group.id, Issue #58), которой задание видно целиком.
+  groupId     String?
+  title       String
+  description String?
+  startDate   DateTime @db.Date
+  endDate     DateTime @db.Date
+  // Поинты за групповое задание (Issue #81). null — задание без поинтов.
+  points      Int?
+  // Статус закрытия задания преподавателем/администратором (Issue #81).
+  status      TaskStatus @default(OPEN)
+  closedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  aiChats     AIChat[]
+  attachments TaskAttachment[]
+  usageLogs   AIUsageLog[]
+  pointTransactions PointTransaction[]
+
+  @@index([userId, startDate, endDate])
+  @@index([groupId, startDate, endDate])
+}
+
+// История начислений поинтов (Issue #81). Запись создаётся при закрытии
+// задания преподавателем/администратором; уникальность пары (taskId, userId)
+// защищает от повторного начисления одному пользователю за одно задание.
+// По решению Аналитика в Issue #81 поинты доступны сразу: availableAt = createdAt.
+model PointTransaction {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId      String
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  amount      Int
+  createdAt   DateTime @default(now())
+  availableAt DateTime @default(now())
+
+  @@unique([taskId, userId])
+  @@index([userId, availableAt])
+  @@index([taskId])
+}
+
+// Изображение, прикреплённое к заданию (Issue #59).
+// Байты хранятся в PostgreSQL (bytea, решение Issue #56); списки и календарь
+// выбирают только метаданные, без `data`.
+model TaskAttachment {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  data      Bytes
+  mimeType  String
+  sizeBytes Int
+  // Порядок прикрепления: порядок изображений = порядок распознанных текстов.
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([taskId])
+}
+
+// Учёт токенов, не привязанных к AIMessage (например, распознавание
+// изображений до сохранения задания). Дневной лимит = AIMessage + AIUsageLog.
+model AIUsageLog {
+  id         String      @id @default(cuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       AIUsageKind
+  taskId     String?
+  task       Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  tokensUsed Int         @default(0)
+  createdAt  DateTime    @default(now())
+
+  @@index([userId, createdAt])
+  @@index([taskId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// История диалога с ИИ. Один чат на пару «пользователь + задача» и ровно один
+// общий чат пользователя (`taskId = null`, Issue #60). Частичный уникальный
+// индекс `(userId) WHERE taskId IS NULL` нельзя описать в Prisma — он создан
+// миграцией `20261214200000_general_ai_chat`.
+model AIChat {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId    String?
+  task      Task?       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+  messages  AIMessage[]
+
+  @@unique([userId, taskId])
+  @@index([userId])
+  @@index([taskId])
+}
+
+model AIMessage {
+  id                String        @id @default(cuid())
+  chatId            String
+  chat              AIChat        @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  role              AIMessageRole
+  content           String
+  tokensUsed        Int           @default(0)
+  isSolutionRequest Boolean       @default(false)
+  // Источники ответа общего чата (Issue #69): массив `{ documentId, title, url }`.
+  sources           Json?
+  createdAt         DateTime      @default(now())
+
+  @@index([chatId, createdAt])
+}
+
+// Товар каталога магазина наград (Issue #79). Наполняется фиктивными наградами
+// (миграция `add_marketplace`); админ-интерфейса в этой задаче нет, набор товаров
+// остаётся фиксированным. `isActive` позволяет скрыть товар без удаления истории.
+model MarketplaceItem {
+  id          String       @id
+  title       String
+  description String?
+  cost        Int
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  redemptions Redemption[]
+
+  @@index([isActive])
+}
+
+// Полученная награда (Issue #79): факт обмена поинтов на товар с выданным
+// промокодом. `cost`/`itemTitle` — снимок на момент получения, чтобы история
+// не менялась при переименовании товара. `promocode` — уникальный код из
+// 8 символов `A-Z0-9`; `requestId` — ключ идемпотентности от двойного нажатия.
+model Redemption {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemTitle String
+  cost      Int
+  promocode String          @unique
+  requestId String          @unique
+  createdAt DateTime        @default(now())
+
+  @@index([userId, createdAt])
+  @@index([itemId])
+}
+
+// Счётчик rate limit без Redis: fixed window в Postgres.
+// Ключ — sha256(subject|action|windowStart), сырые идентификаторы не хранятся.
+model RateLimit {
+  key     String   @id
+  count   Int      @default(1)
+  resetAt DateTime
+
+  @@index([resetAt])
+}
