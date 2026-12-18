@@ -259,7 +259,18 @@ export function StoreCatalog({ pointsBalance, items, redemptions }: StoreCatalog
                         'flex w-full flex-col gap-5 rounded-[1.75rem] bg-card p-4 sm:p-6'
                     )}
                 >
-                    <header className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
+                    {/*
+                     * Шапка раздела (Issue #100): кнопка переключения слева, заголовок —
+                     * строго по центру карточки. На узких экранах шапка складывается в
+                     * колонку, чтобы кнопка не наезжала на заголовок и вёрстка не ломалась.
+                     * Заголовок набран тем же шрифтом разделов, что и в остальном сайте
+                     * (font-heading), в обычном регистре и без избыточного межбуквенного
+                     * интервала.
+                     */}
+                    <header
+                        data-testid="store-catalog-header"
+                        className="flex flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center"
+                    >
                         <Button
                             type="button"
                             variant="outline"
@@ -269,16 +280,16 @@ export function StoreCatalog({ pointsBalance, items, redemptions }: StoreCatalog
                                     current === 'catalog' ? 'received' : 'catalog'
                                 )
                             }
+                            className="self-start sm:col-start-1 sm:justify-self-start"
                         >
                             {view === 'catalog' ? 'Полученные товары' : 'В каталог'}
                         </Button>
                         <h2
                             id="store-heading"
-                            className="min-w-0 break-words text-center font-heading text-lg font-semibold tracking-[0.35em] text-foreground"
+                            className="min-w-0 break-words text-center font-heading text-lg font-semibold tracking-tight text-foreground sm:col-start-2"
                         >
-                            {view === 'catalog' ? 'КАТАЛОГ' : 'ПОЛУЧЕННЫЕ ТОВАРЫ'}
+                            {view === 'catalog' ? 'Каталог' : 'Полученные товары'}
                         </h2>
-                        <span aria-hidden="true" className="size-6" />
                     </header>
 
                     {view === 'catalog' ? (
