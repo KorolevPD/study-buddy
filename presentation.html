@@ -3275,13 +3275,24 @@ body.editing .edit-badge { display: block; }
 .site-qr-note { font-size: 15.5px; line-height: 1.4; color: var(--muted); text-align: center; max-width: 400px; }
 
 
-/* ---------- QR сайта в шапке демо-слайдов ---------- */
-.demo-slide .demo-head { position: relative; }
-.demo-slide .demo-head .h2,
-.demo-slide .demo-head .lead { padding-right: 140px; }
+/* ---------- QR сайта в шапке демо-слайдов ----------
+   Шапка демо — сетка из двух колонок: слева текст, справа QR-карточка.
+   QR больше не накладывается на заголовок: он стоит в своей колонке
+   и выровнен по верхнему краю (по строке с бейджем-подсказкой). */
+.demo-slide .demo-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 176px;
+    align-items: start;
+    gap: 36px;
+}
+.demo-head-main { min-width: 0; }
+.demo-head-aside {
+    display: flex; flex-direction: column; align-items: center;
+    gap: 11px; padding-top: 6px;
+}
 .demo-site-card {
-    position: absolute; top: 70px; right: 0; z-index: 3;
-    width: 138px; height: 138px; padding: 12px;
+    position: relative;
+    width: 150px; height: 150px; padding: 13px;
     background: linear-gradient(140deg, #d7ff38 0%, #c6ff00 45%, #b7f000 100%);
     box-shadow: 0 0 30px rgba(198, 255, 0, .2), 0 0 0 1px rgba(0, 0, 0, .45), 0 16px 32px rgba(0, 0, 0, .38);
     display: block; text-decoration: none;
@@ -3292,6 +3303,16 @@ body.editing .edit-badge { display: block; }
 }
 .demo-site-card svg { display: block; width: 100%; height: 100%; }
 .demo-site-card:hover { transform: translateY(-2px); box-shadow: 0 0 40px rgba(198, 255, 0, .32), 0 0 0 1px rgba(0, 0, 0, .5), 0 20px 38px rgba(0, 0, 0, .42); }
+.demo-site-url {
+    font-family: var(--font-mono); font-size: 15px; font-weight: 700;
+    letter-spacing: -.01em; color: var(--lime); text-decoration: none;
+    white-space: nowrap;
+}
+.demo-site-url:hover { text-decoration: underline; }
+.demo-site-note {
+    font-size: 12.5px; line-height: 1.35; color: var(--muted-2);
+    text-align: center; max-width: 172px;
+}
 
 </style>
 </head>
@@ -3412,13 +3433,20 @@ body.editing .edit-badge { display: block; }
 </div>
 </div></section><section aria-label="Демо: календарь задач" class="slide demo-slide" id="s7" aria-hidden="true"><div class="slide-inner">
 <header class="topbar"><div class="topbar-meta"><span class="section-label">ДЕМО · КАЛЕНДАРЬ</span><span class="page-num">07<span>/14</span></span></div></header>
-<div class="slide-head demo-head"><a class="demo-site-card" href="https://mystudybuddy.site/" target="_blank" rel="noopener" title="Открыть сайт Study-Buddy — mystudybuddy.site" aria-label="QR-код сайта Study-Buddy — mystudybuddy.site"><svg viewBox="0 0 25 25" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#070806" d="M0 0h7v1h-7zM8 0h2v1h-2zM16 0h1v1h-1zM18 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h3v1h-3zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM10 2h4v1h-4zM18 2h1v1h-1zM20 2h3v1h-3zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM13 3h4v1h-4zM18 3h1v1h-1zM20 3h3v1h-3zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM11 4h2v1h-2zM14 4h3v1h-3zM18 4h1v1h-1zM20 4h3v1h-3zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h3v1h-3zM13 5h2v1h-2zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h7v1h-7zM8 7h2v1h-2zM12 7h1v1h-1zM14 7h2v1h-2zM0 8h1v1h-1zM2 8h2v1h-2zM5 8h3v1h-3zM9 8h1v1h-1zM11 8h2v1h-2zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM21 8h1v1h-1zM23 8h2v1h-2zM0 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM9 9h2v1h-2zM12 9h3v1h-3zM16 9h2v1h-2zM19 9h1v1h-1zM23 9h1v1h-1zM0 10h4v1h-4zM6 10h1v1h-1zM9 10h2v1h-2zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h5v1h-5zM1 11h1v1h-1zM3 11h2v1h-2zM7 11h2v1h-2zM10 11h1v1h-1zM12 11h3v1h-3zM16 11h2v1h-2zM20 11h3v1h-3zM0 12h4v1h-4zM6 12h1v1h-1zM12 12h2v1h-2zM16 12h3v1h-3zM20 12h1v1h-1zM22 12h3v1h-3zM2 13h2v1h-2zM5 13h1v1h-1zM8 13h2v1h-2zM11 13h1v1h-1zM13 13h4v1h-4zM18 13h3v1h-3zM24 13h1v1h-1zM1 14h2v1h-2zM4 14h3v1h-3zM8 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM16 14h1v1h-1zM20 14h1v1h-1zM22 14h2v1h-2zM0 15h1v1h-1zM2 15h2v1h-2zM7 15h1v1h-1zM11 15h1v1h-1zM15 15h3v1h-3zM19 15h2v1h-2zM24 15h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM13 16h1v1h-1zM16 16h9v1h-9zM8 17h2v1h-2zM11 17h1v1h-1zM13 17h2v1h-2zM16 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM0 18h7v1h-7zM8 18h3v1h-3zM13 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM11 19h2v1h-2zM15 19h2v1h-2zM20 19h1v1h-1zM23 19h2v1h-2zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h1v1h-1zM9 20h1v1h-1zM14 20h1v1h-1zM16 20h6v1h-6zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h3v1h-3zM6 21h1v1h-1zM8 21h2v1h-2zM11 21h1v1h-1zM13 21h1v1h-1zM17 21h2v1h-2zM20 21h5v1h-5zM0 22h1v1h-1zM2 22h3v1h-3zM6 22h1v1h-1zM8 22h1v1h-1zM10 22h2v1h-2zM14 22h2v1h-2zM18 22h1v1h-1zM20 22h1v1h-1zM22 22h2v1h-2zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h2v1h-2zM12 23h4v1h-4zM17 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM0 24h7v1h-7zM8 24h3v1h-3zM13 24h2v1h-2zM18 24h7v1h-7z"/></svg></a>
+<div class="slide-head demo-head">
+  <div class="demo-head-main">
   <div class="demo-head-row">
     <div class="eyebrow reveal">ДЕМО 01 · КАЛЕНДАРЬ</div>
     <div class="demo-cue"><i></i>КЛИКАЙТЕ ПО ДНЯМ И ЗАДАЧАМ<button class="demo-reset" type="button" data-demo-reset="cal">↺ СБРОС</button></div>
   </div>
   <h2 class="h2 reveal" spellcheck="false">Дедлайны группы и личные задачи — <span class="lime">на одном экране.</span></h2>
   <p class="lead reveal" spellcheck="false">Цвет отрезка — приоритет от текущей даты. Кликните по дню, чтобы открыть его задачи, и по задаче — чтобы увидеть детали.</p>
+  </div>
+  <aside class="demo-head-aside">
+    <a class="demo-site-card" href="https://mystudybuddy.site/" target="_blank" rel="noopener" title="Открыть сайт Study-Buddy — mystudybuddy.site" aria-label="QR-код сайта Study-Buddy — mystudybuddy.site"><svg viewBox="0 0 25 25" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#070806" d="M0 0h7v1h-7zM8 0h2v1h-2zM16 0h1v1h-1zM18 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h3v1h-3zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM10 2h4v1h-4zM18 2h1v1h-1zM20 2h3v1h-3zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM13 3h4v1h-4zM18 3h1v1h-1zM20 3h3v1h-3zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM11 4h2v1h-2zM14 4h3v1h-3zM18 4h1v1h-1zM20 4h3v1h-3zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h3v1h-3zM13 5h2v1h-2zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h7v1h-7zM8 7h2v1h-2zM12 7h1v1h-1zM14 7h2v1h-2zM0 8h1v1h-1zM2 8h2v1h-2zM5 8h3v1h-3zM9 8h1v1h-1zM11 8h2v1h-2zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM21 8h1v1h-1zM23 8h2v1h-2zM0 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM9 9h2v1h-2zM12 9h3v1h-3zM16 9h2v1h-2zM19 9h1v1h-1zM23 9h1v1h-1zM0 10h4v1h-4zM6 10h1v1h-1zM9 10h2v1h-2zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h5v1h-5zM1 11h1v1h-1zM3 11h2v1h-2zM7 11h2v1h-2zM10 11h1v1h-1zM12 11h3v1h-3zM16 11h2v1h-2zM20 11h3v1h-3zM0 12h4v1h-4zM6 12h1v1h-1zM12 12h2v1h-2zM16 12h3v1h-3zM20 12h1v1h-1zM22 12h3v1h-3zM2 13h2v1h-2zM5 13h1v1h-1zM8 13h2v1h-2zM11 13h1v1h-1zM13 13h4v1h-4zM18 13h3v1h-3zM24 13h1v1h-1zM1 14h2v1h-2zM4 14h3v1h-3zM8 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM16 14h1v1h-1zM20 14h1v1h-1zM22 14h2v1h-2zM0 15h1v1h-1zM2 15h2v1h-2zM7 15h1v1h-1zM11 15h1v1h-1zM15 15h3v1h-3zM19 15h2v1h-2zM24 15h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM13 16h1v1h-1zM16 16h9v1h-9zM8 17h2v1h-2zM11 17h1v1h-1zM13 17h2v1h-2zM16 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM0 18h7v1h-7zM8 18h3v1h-3zM13 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM11 19h2v1h-2zM15 19h2v1h-2zM20 19h1v1h-1zM23 19h2v1h-2zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h1v1h-1zM9 20h1v1h-1zM14 20h1v1h-1zM16 20h6v1h-6zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h3v1h-3zM6 21h1v1h-1zM8 21h2v1h-2zM11 21h1v1h-1zM13 21h1v1h-1zM17 21h2v1h-2zM20 21h5v1h-5zM0 22h1v1h-1zM2 22h3v1h-3zM6 22h1v1h-1zM8 22h1v1h-1zM10 22h2v1h-2zM14 22h2v1h-2zM18 22h1v1h-1zM20 22h1v1h-1zM22 22h2v1h-2zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h2v1h-2zM12 23h4v1h-4zM17 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM0 24h7v1h-7zM8 24h3v1h-3zM13 24h2v1h-2zM18 24h7v1h-7z"/></svg></a>
+    <a class="demo-site-url" href="https://mystudybuddy.site/" target="_blank" rel="noopener">mystudybuddy.site</a>
+    <p class="demo-site-note">Наведите камеру — откроется сайт проекта.</p>
+  </aside>
 </div>
 <div class="slide-body">
   <div class="appwin demo-mock reveal" id="calApp" role="group" aria-label="Интерактивный макет календаря Study-Buddy">
@@ -3455,13 +3483,20 @@ body.editing .edit-badge { display: block; }
 </div>
 </div></section><section aria-label="Демо: ИИ-чат по заданию" class="slide demo-slide" id="s8" aria-hidden="true"><div class="slide-inner">
 <header class="topbar"><div class="topbar-meta"><span class="section-label">ДЕМО · ИИ-ЧАТ</span><span class="page-num">08<span>/14</span></span></div></header>
-<div class="slide-head demo-head"><a class="demo-site-card" href="https://mystudybuddy.site/" target="_blank" rel="noopener" title="Открыть сайт Study-Buddy — mystudybuddy.site" aria-label="QR-код сайта Study-Buddy — mystudybuddy.site"><svg viewBox="0 0 25 25" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#070806" d="M0 0h7v1h-7zM8 0h2v1h-2zM16 0h1v1h-1zM18 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h3v1h-3zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM10 2h4v1h-4zM18 2h1v1h-1zM20 2h3v1h-3zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM13 3h4v1h-4zM18 3h1v1h-1zM20 3h3v1h-3zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM11 4h2v1h-2zM14 4h3v1h-3zM18 4h1v1h-1zM20 4h3v1h-3zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h3v1h-3zM13 5h2v1h-2zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h7v1h-7zM8 7h2v1h-2zM12 7h1v1h-1zM14 7h2v1h-2zM0 8h1v1h-1zM2 8h2v1h-2zM5 8h3v1h-3zM9 8h1v1h-1zM11 8h2v1h-2zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM21 8h1v1h-1zM23 8h2v1h-2zM0 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM9 9h2v1h-2zM12 9h3v1h-3zM16 9h2v1h-2zM19 9h1v1h-1zM23 9h1v1h-1zM0 10h4v1h-4zM6 10h1v1h-1zM9 10h2v1h-2zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h5v1h-5zM1 11h1v1h-1zM3 11h2v1h-2zM7 11h2v1h-2zM10 11h1v1h-1zM12 11h3v1h-3zM16 11h2v1h-2zM20 11h3v1h-3zM0 12h4v1h-4zM6 12h1v1h-1zM12 12h2v1h-2zM16 12h3v1h-3zM20 12h1v1h-1zM22 12h3v1h-3zM2 13h2v1h-2zM5 13h1v1h-1zM8 13h2v1h-2zM11 13h1v1h-1zM13 13h4v1h-4zM18 13h3v1h-3zM24 13h1v1h-1zM1 14h2v1h-2zM4 14h3v1h-3zM8 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM16 14h1v1h-1zM20 14h1v1h-1zM22 14h2v1h-2zM0 15h1v1h-1zM2 15h2v1h-2zM7 15h1v1h-1zM11 15h1v1h-1zM15 15h3v1h-3zM19 15h2v1h-2zM24 15h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM13 16h1v1h-1zM16 16h9v1h-9zM8 17h2v1h-2zM11 17h1v1h-1zM13 17h2v1h-2zM16 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM0 18h7v1h-7zM8 18h3v1h-3zM13 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM11 19h2v1h-2zM15 19h2v1h-2zM20 19h1v1h-1zM23 19h2v1h-2zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h1v1h-1zM9 20h1v1h-1zM14 20h1v1h-1zM16 20h6v1h-6zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h3v1h-3zM6 21h1v1h-1zM8 21h2v1h-2zM11 21h1v1h-1zM13 21h1v1h-1zM17 21h2v1h-2zM20 21h5v1h-5zM0 22h1v1h-1zM2 22h3v1h-3zM6 22h1v1h-1zM8 22h1v1h-1zM10 22h2v1h-2zM14 22h2v1h-2zM18 22h1v1h-1zM20 22h1v1h-1zM22 22h2v1h-2zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h2v1h-2zM12 23h4v1h-4zM17 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM0 24h7v1h-7zM8 24h3v1h-3zM13 24h2v1h-2zM18 24h7v1h-7z"/></svg></a>
+<div class="slide-head demo-head">
+  <div class="demo-head-main">
   <div class="demo-head-row">
     <div class="eyebrow reveal">ДЕМО 02 · ИИ-ЧАТ</div>
     <div class="demo-cue"><i></i>НАЖМИТЕ НА ПОДСКАЗКУ ИЛИ НАПИШИТЕ ВОПРОС<button class="demo-reset" type="button" data-demo-reset="chat">↺ СБРОС</button></div>
   </div>
   <h2 class="h2 reveal" spellcheck="false">ИИ-помощник <span class="lime">в контексте задания.</span></h2>
   <p class="lead reveal" spellcheck="false">Подсказка сама отправится в чат, а ответ придёт потоком — как в работающем интерфейсе.</p>
+  </div>
+  <aside class="demo-head-aside">
+    <a class="demo-site-card" href="https://mystudybuddy.site/" target="_blank" rel="noopener" title="Открыть сайт Study-Buddy — mystudybuddy.site" aria-label="QR-код сайта Study-Buddy — mystudybuddy.site"><svg viewBox="0 0 25 25" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#070806" d="M0 0h7v1h-7zM8 0h2v1h-2zM16 0h1v1h-1zM18 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h3v1h-3zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM10 2h4v1h-4zM18 2h1v1h-1zM20 2h3v1h-3zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM13 3h4v1h-4zM18 3h1v1h-1zM20 3h3v1h-3zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM11 4h2v1h-2zM14 4h3v1h-3zM18 4h1v1h-1zM20 4h3v1h-3zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h3v1h-3zM13 5h2v1h-2zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h7v1h-7zM8 7h2v1h-2zM12 7h1v1h-1zM14 7h2v1h-2zM0 8h1v1h-1zM2 8h2v1h-2zM5 8h3v1h-3zM9 8h1v1h-1zM11 8h2v1h-2zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM21 8h1v1h-1zM23 8h2v1h-2zM0 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM9 9h2v1h-2zM12 9h3v1h-3zM16 9h2v1h-2zM19 9h1v1h-1zM23 9h1v1h-1zM0 10h4v1h-4zM6 10h1v1h-1zM9 10h2v1h-2zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h5v1h-5zM1 11h1v1h-1zM3 11h2v1h-2zM7 11h2v1h-2zM10 11h1v1h-1zM12 11h3v1h-3zM16 11h2v1h-2zM20 11h3v1h-3zM0 12h4v1h-4zM6 12h1v1h-1zM12 12h2v1h-2zM16 12h3v1h-3zM20 12h1v1h-1zM22 12h3v1h-3zM2 13h2v1h-2zM5 13h1v1h-1zM8 13h2v1h-2zM11 13h1v1h-1zM13 13h4v1h-4zM18 13h3v1h-3zM24 13h1v1h-1zM1 14h2v1h-2zM4 14h3v1h-3zM8 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM16 14h1v1h-1zM20 14h1v1h-1zM22 14h2v1h-2zM0 15h1v1h-1zM2 15h2v1h-2zM7 15h1v1h-1zM11 15h1v1h-1zM15 15h3v1h-3zM19 15h2v1h-2zM24 15h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM13 16h1v1h-1zM16 16h9v1h-9zM8 17h2v1h-2zM11 17h1v1h-1zM13 17h2v1h-2zM16 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM0 18h7v1h-7zM8 18h3v1h-3zM13 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM11 19h2v1h-2zM15 19h2v1h-2zM20 19h1v1h-1zM23 19h2v1h-2zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h1v1h-1zM9 20h1v1h-1zM14 20h1v1h-1zM16 20h6v1h-6zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h3v1h-3zM6 21h1v1h-1zM8 21h2v1h-2zM11 21h1v1h-1zM13 21h1v1h-1zM17 21h2v1h-2zM20 21h5v1h-5zM0 22h1v1h-1zM2 22h3v1h-3zM6 22h1v1h-1zM8 22h1v1h-1zM10 22h2v1h-2zM14 22h2v1h-2zM18 22h1v1h-1zM20 22h1v1h-1zM22 22h2v1h-2zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h2v1h-2zM12 23h4v1h-4zM17 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM0 24h7v1h-7zM8 24h3v1h-3zM13 24h2v1h-2zM18 24h7v1h-7z"/></svg></a>
+    <a class="demo-site-url" href="https://mystudybuddy.site/" target="_blank" rel="noopener">mystudybuddy.site</a>
+    <p class="demo-site-note">Наведите камеру — откроется сайт проекта.</p>
+  </aside>
 </div>
 <div class="slide-body">
   <div class="appwin demo-mock reveal" id="chatApp" role="group" aria-label="Интерактивный макет ИИ-чата Study-Buddy">
@@ -3525,13 +3560,20 @@ body.editing .edit-badge { display: block; }
 </div>
 </div></section><section aria-label="Демо: магазин наград" class="slide demo-slide" id="s9" aria-hidden="true"><div class="slide-inner">
 <header class="topbar"><div class="topbar-meta"><span class="section-label">ДЕМО · МАГАЗИН</span><span class="page-num">09<span>/14</span></span></div></header>
-<div class="slide-head demo-head"><a class="demo-site-card" href="https://mystudybuddy.site/" target="_blank" rel="noopener" title="Открыть сайт Study-Buddy — mystudybuddy.site" aria-label="QR-код сайта Study-Buddy — mystudybuddy.site"><svg viewBox="0 0 25 25" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#070806" d="M0 0h7v1h-7zM8 0h2v1h-2zM16 0h1v1h-1zM18 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h3v1h-3zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM10 2h4v1h-4zM18 2h1v1h-1zM20 2h3v1h-3zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM13 3h4v1h-4zM18 3h1v1h-1zM20 3h3v1h-3zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM11 4h2v1h-2zM14 4h3v1h-3zM18 4h1v1h-1zM20 4h3v1h-3zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h3v1h-3zM13 5h2v1h-2zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h7v1h-7zM8 7h2v1h-2zM12 7h1v1h-1zM14 7h2v1h-2zM0 8h1v1h-1zM2 8h2v1h-2zM5 8h3v1h-3zM9 8h1v1h-1zM11 8h2v1h-2zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM21 8h1v1h-1zM23 8h2v1h-2zM0 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM9 9h2v1h-2zM12 9h3v1h-3zM16 9h2v1h-2zM19 9h1v1h-1zM23 9h1v1h-1zM0 10h4v1h-4zM6 10h1v1h-1zM9 10h2v1h-2zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h5v1h-5zM1 11h1v1h-1zM3 11h2v1h-2zM7 11h2v1h-2zM10 11h1v1h-1zM12 11h3v1h-3zM16 11h2v1h-2zM20 11h3v1h-3zM0 12h4v1h-4zM6 12h1v1h-1zM12 12h2v1h-2zM16 12h3v1h-3zM20 12h1v1h-1zM22 12h3v1h-3zM2 13h2v1h-2zM5 13h1v1h-1zM8 13h2v1h-2zM11 13h1v1h-1zM13 13h4v1h-4zM18 13h3v1h-3zM24 13h1v1h-1zM1 14h2v1h-2zM4 14h3v1h-3zM8 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM16 14h1v1h-1zM20 14h1v1h-1zM22 14h2v1h-2zM0 15h1v1h-1zM2 15h2v1h-2zM7 15h1v1h-1zM11 15h1v1h-1zM15 15h3v1h-3zM19 15h2v1h-2zM24 15h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM13 16h1v1h-1zM16 16h9v1h-9zM8 17h2v1h-2zM11 17h1v1h-1zM13 17h2v1h-2zM16 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM0 18h7v1h-7zM8 18h3v1h-3zM13 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM11 19h2v1h-2zM15 19h2v1h-2zM20 19h1v1h-1zM23 19h2v1h-2zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h1v1h-1zM9 20h1v1h-1zM14 20h1v1h-1zM16 20h6v1h-6zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h3v1h-3zM6 21h1v1h-1zM8 21h2v1h-2zM11 21h1v1h-1zM13 21h1v1h-1zM17 21h2v1h-2zM20 21h5v1h-5zM0 22h1v1h-1zM2 22h3v1h-3zM6 22h1v1h-1zM8 22h1v1h-1zM10 22h2v1h-2zM14 22h2v1h-2zM18 22h1v1h-1zM20 22h1v1h-1zM22 22h2v1h-2zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h2v1h-2zM12 23h4v1h-4zM17 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM0 24h7v1h-7zM8 24h3v1h-3zM13 24h2v1h-2zM18 24h7v1h-7z"/></svg></a>
+<div class="slide-head demo-head">
+  <div class="demo-head-main">
   <div class="demo-head-row">
     <div class="eyebrow reveal">ДЕМО 03 · МАГАЗИН</div>
     <div class="demo-cue"><i></i>ВЫБЕРИТЕ ТОВАР И ПОДТВЕРДИТЕ ОБМЕН<button class="demo-reset" type="button" data-demo-reset="shop">↺ СБРОС</button></div>
   </div>
   <h2 class="h2 reveal" spellcheck="false">Поинты — <span class="lime">в награды и промокоды.</span></h2>
   <p class="lead reveal" spellcheck="false">Баланс 777 поинтов: «Лонгслив» пока недоступен. После обмена код и QR-код появятся сразу, а история пополнится.</p>
+  </div>
+  <aside class="demo-head-aside">
+    <a class="demo-site-card" href="https://mystudybuddy.site/" target="_blank" rel="noopener" title="Открыть сайт Study-Buddy — mystudybuddy.site" aria-label="QR-код сайта Study-Buddy — mystudybuddy.site"><svg viewBox="0 0 25 25" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#070806" d="M0 0h7v1h-7zM8 0h2v1h-2zM16 0h1v1h-1zM18 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h3v1h-3zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM10 2h4v1h-4zM18 2h1v1h-1zM20 2h3v1h-3zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM13 3h4v1h-4zM18 3h1v1h-1zM20 3h3v1h-3zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM11 4h2v1h-2zM14 4h3v1h-3zM18 4h1v1h-1zM20 4h3v1h-3zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h3v1h-3zM13 5h2v1h-2zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h7v1h-7zM8 7h2v1h-2zM12 7h1v1h-1zM14 7h2v1h-2zM0 8h1v1h-1zM2 8h2v1h-2zM5 8h3v1h-3zM9 8h1v1h-1zM11 8h2v1h-2zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM21 8h1v1h-1zM23 8h2v1h-2zM0 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM9 9h2v1h-2zM12 9h3v1h-3zM16 9h2v1h-2zM19 9h1v1h-1zM23 9h1v1h-1zM0 10h4v1h-4zM6 10h1v1h-1zM9 10h2v1h-2zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h5v1h-5zM1 11h1v1h-1zM3 11h2v1h-2zM7 11h2v1h-2zM10 11h1v1h-1zM12 11h3v1h-3zM16 11h2v1h-2zM20 11h3v1h-3zM0 12h4v1h-4zM6 12h1v1h-1zM12 12h2v1h-2zM16 12h3v1h-3zM20 12h1v1h-1zM22 12h3v1h-3zM2 13h2v1h-2zM5 13h1v1h-1zM8 13h2v1h-2zM11 13h1v1h-1zM13 13h4v1h-4zM18 13h3v1h-3zM24 13h1v1h-1zM1 14h2v1h-2zM4 14h3v1h-3zM8 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM16 14h1v1h-1zM20 14h1v1h-1zM22 14h2v1h-2zM0 15h1v1h-1zM2 15h2v1h-2zM7 15h1v1h-1zM11 15h1v1h-1zM15 15h3v1h-3zM19 15h2v1h-2zM24 15h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM13 16h1v1h-1zM16 16h9v1h-9zM8 17h2v1h-2zM11 17h1v1h-1zM13 17h2v1h-2zM16 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM0 18h7v1h-7zM8 18h3v1h-3zM13 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM11 19h2v1h-2zM15 19h2v1h-2zM20 19h1v1h-1zM23 19h2v1h-2zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h1v1h-1zM9 20h1v1h-1zM14 20h1v1h-1zM16 20h6v1h-6zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h3v1h-3zM6 21h1v1h-1zM8 21h2v1h-2zM11 21h1v1h-1zM13 21h1v1h-1zM17 21h2v1h-2zM20 21h5v1h-5zM0 22h1v1h-1zM2 22h3v1h-3zM6 22h1v1h-1zM8 22h1v1h-1zM10 22h2v1h-2zM14 22h2v1h-2zM18 22h1v1h-1zM20 22h1v1h-1zM22 22h2v1h-2zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h2v1h-2zM12 23h4v1h-4zM17 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM0 24h7v1h-7zM8 24h3v1h-3zM13 24h2v1h-2zM18 24h7v1h-7z"/></svg></a>
+    <a class="demo-site-url" href="https://mystudybuddy.site/" target="_blank" rel="noopener">mystudybuddy.site</a>
+    <p class="demo-site-note">Наведите камеру — откроется сайт проекта.</p>
+  </aside>
 </div>
 <div class="slide-body">
   <div class="appwin demo-mock reveal" id="shopApp" role="group" aria-label="Интерактивный макет магазина наград Study-Buddy">
