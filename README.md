@@ -96,3 +96,71 @@
 4. Проверить типы и линтер: `npm run typecheck` и `npm run lint` из `src`.
 5. При наличии ключей — живой запрос к выбранному провайдеру: `cd src/apps/web && npm run test:ai:live`.
 6. Открыть задачу с описанием, отправить сообщение в панели «Помощь ИИ» и убедиться, что ответ приходит потоком, а после перезагрузки история сохраняется.
+
+# Деплой на VPS
+
+Деплой запускается workflow `.github/workflows/deploy.yml` при пуше в `main` (мерже PR) или вручную через `workflow_dispatch`.
+
+Схема:
+
+1. Job `Проверки` устанавливает зависимости и запускает `lint`, `typecheck`, `test`.
+2. Job `Деплой на VPS` подключается по SSH как `root` к `195.19.171.85`, клонирует публичный репозиторий в `/opt/study-buddy` (если его ещё нет), обновляет код до `origin/main` и запускает `scripts/bootstrap-vps.sh` (установка Docker Engine и Compose plugin на Ubuntu, открытие портов 80/443 в `ufw`, если он включён).
+3. `.env` на сервере генерируется из GitHub Secrets при каждом деплое (файл не хранится в git, права `600`).
+4. Запускается `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --remove-orphans`.
+5. Caddy из `docker-compose.prod.yml` автоматически получает сертификат Let's Encrypt для `mystudybuddy.site` и `www.mystudybuddy.site` и проксирует запросы на `app:3000`.
+6. После запуска workflow проверяет доступность `https://mystudybuddy.site`.
+
+## Требования к серверу
+
+- Ubuntu 26.04 LTS, доступ по SSH под `root` (порт `22`).
+- Публичная часть SSH-ключа из секрета `DEPLOY_SSH_KEY` добавлена в `/root/.ssh/authorized_keys`.
+- A-записи `mystudybuddy.site` и `www.mystudybuddy.site` указывают на `195.19.171.85`.
+- Входящие порты `80/tcp`, `443/tcp` (и `443/udp` для HTTP/3) открыты у провайдера/в firewall.
+- Репозиторий публичный — сервер клонирует его по HTTPS без deploy-ключа.
+
+## GitHub Secrets
+
+Обязательные:
+
+| Secret | Назначение |
+|---|---|
+| `DEPLOY_SSH_KEY` | приватный SSH-ключ для входа на VPS под `root` |
+| `APP_URL` | `https://mystudybuddy.site` |
+| `AUTH_SECRET` | секрет подписи сессий, не короче 16 символов |
+| `POSTGRES_PASSWORD` | пароль PostgreSQL внутри Docker (лучше hex-строка без спецсимволов) |
+| `ADMIN_EMAIL` | email стартового администратора |
+| `ADMIN_PASSWORD` | пароль стартового администратора |
+| `AI_PROVIDER` | `routerai` |
+| `ROUTERAI_API_KEY` | ключ RouterAI |
+| `ROUTERAI_MODEL` | модель чата RouterAI |
+| `ROUTERAI_EMBEDDINGS_MODEL` | модель эмбеддингов RouterAI |
+
+Необязательные:
+
+| Secret | Значение по умолчанию |
+|---|---|
+| `AI_EMBEDDINGS_PROVIDER` | `routerai` |
+| `POSTGRES_USER` | `postgres` |
+| `POSTGRES_DB` | `study_buddy` |
+| `ROUTERAI_BASE_URL` | `https://routerai.ru/api/v1` |
+| `AI_DAILY_TOKEN_LIMIT` | значение из приложения (`100000`) |
+| `AI_RATE_LIMIT_PER_MINUTE` | значение из приложения (`20`) |
+| `AI_CHAT_HISTORY_LIMIT` | значение из приложения (`20`) |
+| `AI_CHAT_TIMEOUT_MS` | значение из приложения (`60000`) |
+| `ACME_EMAIL` | `admin@mystudybuddy.site` |
+
+Значения секретов не должны содержать переводы строк. После изменения секретов перезапустите workflow (`workflow_dispatch`), чтобы обновить `.env` на сервере.
+
+## Проверка на сервере
+
+```bash
+cd /opt/study-buddy
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --tail=100 app caddy
+```
+
+Локальный запуск без Caddy и HTTPS по-прежнему выполняется базовым `docker-compose.yml`:
+
+```bash
+docker compose up -d --build
+```
