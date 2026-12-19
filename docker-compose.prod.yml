@@ -1,0 +1,28 @@
+# Production-конфигурация для VPS: HTTPS через Caddy (Let's Encrypt).
+# Запуск вместе с базовым файлом:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Значения DOMAIN, WWW_DOMAIN и ACME_EMAIL читаются из .env в корне проекта.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-mystudybuddy.site}
+      WWW_DOMAIN: ${WWW_DOMAIN:-www.mystudybuddy.site}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@mystudybuddy.site}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_started
+
+volumes:
+  caddy-data:
+  caddy-config:
