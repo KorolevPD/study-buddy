@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
 const { requireUserMock, prismaMock, qrMock } = vi.hoisted(() => ({
     requireUserMock: vi.fn(),
@@ -16,13 +16,23 @@ vi.mock('@/lib/store/promo-qr', () => ({ generatePromoQrDataUrl: qrMock }))
 vi.mock('next/navigation', () => ({
     useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }))
-vi.mock('@/actions/store', () => ({ redeemItemAction: vi.fn() }))
+vi.mock('next/image', () => ({
+    default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
+}))
+vi.mock('@/actions/store', () => ({
+    redeemItemAction: vi.fn(),
+    markRedemptionReceivedAction: vi.fn(),
+}))
 
 import StorePage from './page'
 
 const ITEMS = [
-    { id: 'stickers', title: 'Стикерпак Study-Buddy', description: null, cost: 150 },
-    { id: 'mug', title: 'Термокружка', description: null, cost: 500 },
+    { id: 'coffee-free', title: 'Бесплатный кофе в столовой', description: null, cost: 100, image: 'coffee.png' },
+    { id: 'stickers', title: 'Стикерпак Study-Buddy', description: null, cost: 150, image: 'stickerpack.png' },
+    { id: 'keychain', title: 'Брелок', description: null, cost: 250, image: 'keychain.png' },
+    { id: 'notebook', title: 'Блокнот с логотипом', description: null, cost: 350, image: 'notepad.png' },
+    { id: 'mug', title: 'Термокружка', description: null, cost: 500, image: 'termalmug.png' },
+    { id: 'longsleeve', title: 'Лонгслив Study-Buddy', description: null, cost: 800, image: 'longsleeve.png' },
 ]
 
 const REDEMPTIONS = [
@@ -31,6 +41,8 @@ const REDEMPTIONS = [
         itemTitle: 'Стикерпак Study-Buddy',
         cost: 150,
         promocode: 'ABCD1234',
+        status: 'PENDING' as const,
+        receivedAt: null,
         createdAt: new Date('2026-12-10T00:00:00Z'),
     },
 ]
@@ -79,30 +91,35 @@ describe('Страница /store', () => {
         expect(screen.getByTestId('store-points-balance')).toHaveTextContent('777 поинтов')
     })
 
-    it('должен показывать каталог из активных товаров магазина', async () => {
+    it('должен показывать каталог из шести активных товаров с изображениями', async () => {
         // Дано/Когда: открывается /store
         await renderPage(100)
 
-        // Тогда: отображается контейнер каталога с товарами из БД
+        // Тогда: отображается контейнер каталога с товарами и изображениями из БД
         const catalog = screen.getByTestId('store-catalog')
         expect(within(catalog).getAllByRole('listitem')).toHaveLength(ITEMS.length)
+        expect(screen.getByAltText('Брелок')).toHaveAttribute('src', '/keychain.png')
         expect(prismaMock.marketplaceItem.findMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { isActive: true } })
         )
     })
 
-    it('должен показывать историю полученных товаров пользователя', async () => {
+    it('должен показывать полученные товары со статусом в разделе «Полученные товары»', async () => {
         // Дано: у пользователя есть полученная награда
         prismaMock.redemption.findMany.mockResolvedValue(REDEMPTIONS)
 
-        // Когда: открывается /store
+        // Когда: открывается /store и выбирается раздел полученных товаров
         await renderPage(0)
+        fireEvent.click(screen.getByRole('button', { name: 'Полученные товары' }))
 
-        // Тогда: история содержит товар с датой и действием «Показать QR»
-        const history = screen.getByTestId('store-history')
-        expect(within(history).getByText('Стикерпак Study-Buddy')).toBeInTheDocument()
-        expect(within(history).getByText(/10 декабря 2026/)).toBeInTheDocument()
-        expect(within(history).getByRole('button', { name: 'Показать QR' })).toBeInTheDocument()
+        // Тогда: раздел содержит товар с датой, статусом и действием «Показать QR»
+        const received = screen.getByTestId('store-received-view')
+        expect(within(received).getByText('Стикерпак Study-Buddy')).toBeInTheDocument()
+        expect(within(received).getByText(/10 декабря 2026/)).toBeInTheDocument()
+        expect(within(received).getByText('Ожидает получения')).toBeInTheDocument()
+        expect(
+            within(received).getByRole('button', { name: 'Показать QR' })
+        ).toBeInTheDocument()
         // Тогда: QR-код промокода собран на сервере
         expect(qrMock).toHaveBeenCalledWith('ABCD1234')
         expect(prismaMock.redemption.findMany).toHaveBeenCalledWith(

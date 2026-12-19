@@ -13,3 +13,15 @@ export const redeemItemSchema = z.object({
 })
 
 export type RedeemItemInput = z.infer<typeof redeemItemSchema>
+
+/**
+ * Отметка полученной награды как выданной (Issue #92).
+ *
+ * `redemptionId` — идентификатор конкретной покупки. Простой механизм смены
+ * статуса «Ожидает получения» → «Получен» без отдельного интерфейса сотрудника.
+ */
+export const markRedemptionReceivedSchema = z.object({
+    redemptionId: z.string().trim().min(1, 'Не выбрана награда'),
+})
+
+export type MarkRedemptionReceivedInput = z.infer<typeof markRedemptionReceivedSchema>

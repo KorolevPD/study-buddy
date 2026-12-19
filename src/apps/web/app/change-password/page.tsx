@@ -4,6 +4,9 @@ import { LogoutButton } from '@/components/logout-button'
 import { CHANGE_PASSWORD_PATH, getCurrentUser } from '@/lib/auth'
 import { ChangePasswordForm } from '@/app/(dashboard)/profile/change-password-form'
 
+/** Заголовок вкладки: «Смена пароля». */
+export const metadata = { title: 'Смена пароля' }
+
 export default async function ChangePasswordPage() {
     const user = await getCurrentUser()
     if (!user) {

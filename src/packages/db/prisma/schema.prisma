@@ -38,6 +38,14 @@ enum TaskStatus {
   CLOSED
 }
 
+// Статус получения награды магазина (Issue #92): PENDING — ожидает получения,
+// RECEIVED — уже выдан студенту. Смена статуса — простой Server Action без
+// отдельного интерфейса сотрудника.
+enum RedemptionStatus {
+  PENDING
+  RECEIVED
+}
+
 model User {
   id            String   @id @default(cuid())
   email         String   @unique
@@ -268,14 +276,17 @@ model AIMessage {
   @@index([chatId, createdAt])
 }
 
-// Товар каталога магазина наград (Issue #79). Наполняется фиктивными наградами
-// (миграция `add_marketplace`); админ-интерфейса в этой задаче нет, набор товаров
-// остаётся фиксированным. `isActive` позволяет скрыть товар без удаления истории.
+// Товар каталога магазина наград (Issue #79, #92). Наполняется фиктивными
+// наградами (миграция `add_marketplace`); админ-интерфейса в этой задаче нет,
+// набор товаров остаётся фиксированным. `isActive` позволяет скрыть товар без
+// удаления истории. `image` — имя файла изображения из `apps/web/public`
+// (Issue #92); null — резервная заглушка.
 model MarketplaceItem {
   id          String       @id
   title       String
   description String?
   cost        Int
+  image       String?
   isActive    Boolean      @default(true)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
@@ -285,21 +296,25 @@ model MarketplaceItem {
   @@index([isActive])
 }
 
-// Полученная награда (Issue #79): факт обмена поинтов на товар с выданным
+// Полученная награда (Issue #79, #92): факт обмена поинтов на товар с выданным
 // промокодом. `cost`/`itemTitle` — снимок на момент получения, чтобы история
 // не менялась при переименовании товара. `promocode` — уникальный код из
 // 8 символов `A-Z0-9`; `requestId` — ключ идемпотентности от двойного нажатия.
+// `status` (Issue #92) — стадия выдачи: `PENDING` (ожидает получения) или
+// `RECEIVED` (получен); `receivedAt` фиксирует момент выдачи.
 model Redemption {
-  id        String          @id @default(cuid())
-  userId    String
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  itemId    String
-  item      MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  itemTitle String
-  cost      Int
-  promocode String          @unique
-  requestId String          @unique
-  createdAt DateTime        @default(now())
+  id         String           @id @default(cuid())
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId     String
+  item       MarketplaceItem  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemTitle  String
+  cost       Int
+  promocode  String           @unique
+  requestId  String           @unique
+  status     RedemptionStatus @default(PENDING)
+  receivedAt DateTime?
+  createdAt  DateTime         @default(now())
 
   @@index([userId, createdAt])
   @@index([itemId])

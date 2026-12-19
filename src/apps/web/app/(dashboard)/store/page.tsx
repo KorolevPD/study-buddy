@@ -4,13 +4,17 @@ import { prisma } from '@/lib/prisma'
 import { generatePromoQrDataUrl } from '@/lib/store/promo-qr'
 import { StoreCatalog } from '@/components/store/store-catalog'
 
+/** Заголовок вкладки: «Магазин». */
+export const metadata = { title: 'Магазин' }
+
 /**
  * Страница магазина: каталог товаров за поинты и история полученных наград.
  *
  * Каталог — фиксированный набор активных `MarketplaceItem` (админ-интерфейса нет),
  * история — `Redemption` текущего пользователя. Баланс поинтов берётся из данных
  * пользователя, поэтому совпадает со страницей профиля. Для каждой полученной
- * награды QR-код промокода собирается на сервере (Issue #79).
+ * награды QR-код промокода собирается на сервере (Issue #79), а статус выдачи
+ * (ожидает получения / получен) хранится в БД (Issue #92).
  */
 export default async function StorePage() {
     const user = await requireUser('/store')
@@ -19,7 +23,7 @@ export default async function StorePage() {
         prisma.marketplaceItem.findMany({
             where: { isActive: true },
             orderBy: { cost: 'asc' },
-            select: { id: true, title: true, description: true, cost: true },
+            select: { id: true, title: true, description: true, cost: true, image: true },
         }),
         prisma.redemption.findMany({
             where: { userId: user.id },
@@ -29,6 +33,8 @@ export default async function StorePage() {
                 itemTitle: true,
                 cost: true,
                 promocode: true,
+                status: true,
+                receivedAt: true,
                 createdAt: true,
             },
         }),
@@ -40,7 +46,11 @@ export default async function StorePage() {
             itemTitle: redemption.itemTitle,
             cost: redemption.cost,
             promocode: redemption.promocode,
+            status: redemption.status,
             createdAtLabel: formatDateLabel(toIsoDate(redemption.createdAt)),
+            receivedAtLabel: redemption.receivedAt
+                ? formatDateLabel(toIsoDate(redemption.receivedAt))
+                : null,
             qrDataUrl: await generatePromoQrDataUrl(redemption.promocode),
         }))
     )

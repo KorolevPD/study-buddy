@@ -21,6 +21,12 @@ export default function Error({
             role="alert"
             className="flex min-h-svh flex-col items-center justify-center gap-6 p-6 text-center"
         >
+            {/*
+             * error.tsx — клиентская граница ошибок, экспорт `metadata` в ней не
+             * поддерживается, поэтому заголовок вкладки задаём React-компонентом
+             * `<title>` (рекомендация Next.js для client error boundaries).
+             */}
+            <title>Ошибка | Study-Buddy</title>
             <h1 className="font-heading text-2xl font-semibold tracking-tight">
                 Что-то пошло не так
             </h1>

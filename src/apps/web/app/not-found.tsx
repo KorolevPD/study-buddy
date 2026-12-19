@@ -2,6 +2,9 @@ import Link from 'next/link'
 import { Badge } from '@workspace/ui/components/badge'
 import { buttonVariants } from '@workspace/ui/components/button'
 
+/** Заголовок вкладки 404: шаблон корневого layout добавит `| Study-Buddy`. */
+export const metadata = { title: 'Страница не найдена' }
+
 export default function NotFound() {
     return (
         <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">

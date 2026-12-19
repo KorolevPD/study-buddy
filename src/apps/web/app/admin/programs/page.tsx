@@ -5,6 +5,9 @@ import { buttonVariants } from '@workspace/ui/components/button'
 import { programDocumentUrl } from '@/lib/file-urls'
 import { ProgramsAdmin, type ProgramView } from './programs-admin'
 
+/** Заголовок вкладки: «Образовательные программы». */
+export const metadata = { title: 'Образовательные программы' }
+
 /**
  * Скачивание документов одной программы может занимать длительное время
  * (125–156 PDF). Увеличиваем лимит времени функции (Issue #54).

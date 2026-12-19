@@ -19,6 +19,9 @@ import {
     getWeekDayCounts,
 } from '@/components/dashboard/dashboard-stats'
 
+/** Заголовок вкладки: шаблон корневого layout добавит `| Study-Buddy`. */
+export const metadata = { title: 'Дашборд' }
+
 export default async function DashboardPage() {
     const user = await requireUser('/dashboard')
 

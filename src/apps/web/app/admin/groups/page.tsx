@@ -5,6 +5,9 @@ import { buttonVariants } from '@workspace/ui/components/button'
 import { Card, CardContent } from '@workspace/ui/components/card'
 import { GroupsAdmin, type GroupRow } from './groups-admin'
 
+/** Заголовок вкладки: «Учебные группы». */
+export const metadata = { title: 'Учебные группы' }
+
 export default async function AdminGroupsPage() {
     await requireRole(['ADMIN'], '/admin/groups')
 

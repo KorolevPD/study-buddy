@@ -4,6 +4,9 @@ import { Badge } from '@workspace/ui/components/badge'
 import { buttonVariants } from '@workspace/ui/components/button'
 import { Card, CardContent } from '@workspace/ui/components/card'
 
+/** Заголовок вкладки: «Преподаватель». */
+export const metadata = { title: 'Преподаватель' }
+
 export default async function TeacherPage() {
     const user = await requireRole(['ADMIN', 'TEACHER'], '/teacher')
 

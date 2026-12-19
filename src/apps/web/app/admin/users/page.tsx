@@ -5,6 +5,9 @@ import { buttonVariants } from '@workspace/ui/components/button'
 import { Card, CardContent } from '@workspace/ui/components/card'
 import { UsersAdmin, type UserRow } from './users-admin'
 
+/** Заголовок вкладки: «Пользователи». */
+export const metadata = { title: 'Пользователи' }
+
 export default async function AdminUsersPage() {
     const currentUser = await requireRole(['ADMIN'], '/admin/users')
 
